@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#183d54">
+<title>天穹余烬 · Skyrift Embers</title>
+<link rel="icon" href="data:,">
+<style>/*UI*/</style>
+</head>
+<body>
+<canvas id="world" tabindex="0" aria-label="天穹余烬 · 浮光王域"></canvas>
+<div id="veil"></div>
+<div id="intro"><strong>天穹余烬</strong><i></i><span>正在进入晨曦城</span></div>
+<main id="ui" hidden>
+  <div id="top">
+    <button id="map" data-panel="atlas" title="世界地图  M"><canvas width="360" height="360" id="mini"></canvas><b>北</b></button>
+    <div id="place"><span id="area">晨曦城</span><small id="region">浮光王域</small></div>
+  </div>
+  <div id="task"><button id="trace" data-i="trace" title="追踪目标  T"></button><div><b id="quest"></b><div id="objective"></div><em id="distance"></em></div></div>
+  <nav>
+    <button data-panel="talents" data-i="talents" title="旅者天赋  C"><b id="unspent" hidden></b></button>
+    <button data-panel="party" data-i="party" title="同行  P"></button>
+    <button data-panel="journal" data-i="journal" title="旅途记录  J"></button>
+    <button data-i="audio" id="audio" title="声音"></button>
+    <button data-i="menu" data-panel="settings" title="设置  Esc"></button>
+  </nav>
+  <div id="marker" hidden><span></span><strong></strong></div>
+  <div id="enemy" hidden><span></span><div><i></i></div></div>
+  <div id="vitals"><b id="level"></b><section><div class="line"><i id="hp"></i></div><div class="xp"><i id="xp"></i></div><em id="health"></em></section></div>
+  <div id="stick"><i></i></div>
+  <div id="keys">
+    <button data-action="skill" data-i="skill" title="星潮  Q"><span></span></button>
+    <button data-action="dodge" data-i="dodge" title="闪避  Shift"></button>
+    <button data-action="jump" data-i="jump" title="跳跃  空格"></button>
+    <button data-action="attack" data-i="attack" title="光刃  K 或鼠标左键"></button>
+  </div>
+  <button data-action="interact" id="action" hidden><i data-i="interact"></i><span></span></button>
+</main>
+<div id="toast" role="status"></div>
+<div id="story" hidden><button id="skip" data-i="skip" title="跳过">跳过</button><button id="dialogue"><b></b><span></span><i data-i="next"></i></button></div>
+<div id="overlay" hidden>
+  <div id="modal" role="dialog" aria-modal="true" aria-labelledby="heading">
+    <header><i id="badge"></i><h1 id="heading"></h1><button id="close" data-i="close" title="返回"></button></header>
+    <article id="atlas" hidden><canvas id="large" width="920" height="920"></canvas><div id="atlasInfo"></div></article>
+    <article id="talents" hidden><div id="stat"></div><div id="traits"></div></article>
+    <article id="journal" hidden><h2></h2><p></p><ol></ol><div id="numbers"></div></article>
+    <article id="party" hidden></article>
+    <article id="settings" hidden>
+      <label>画面品质<select id="quality"><option value="auto">自适应</option><option value="high">精细</option><option value="speed">流畅</option></select></label>
+      <label>镜头速度<input type="range" id="sensitivity" min="0.3" max="2" step="0.1"></label>
+      <label>音效与配乐<input type="checkbox" id="sounds"></label>
+      <div class="choices"><button id="screen" data-i="screen">全屏</button><button id="back" data-i="back">返回主城</button><button id="transfer" data-i="transfer">迁移存档</button></div>
+      <div id="storage" hidden><textarea id="code" spellcheck="false" aria-label="进度码" placeholder="粘贴进度码"></textarea><div class="choices"><button data-i="copy" id="copy">复制进度码</button><button data-i="restore" id="restore">读取进度</button></div></div>
+    </article>
+  </div>
+</div>
+<script>/*GAME*/</script>
+</body>
+</html>

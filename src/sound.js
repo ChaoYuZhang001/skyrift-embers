@@ -1,0 +1,285 @@
+// Each island has its own eight-bar path through a shared set of voicings.
+// Notes are MIDI numbers, listed from the bass up.
+const chords = [
+  [38, 57, 62, 65, 76], [34, 53, 60, 62, 69], [41, 57, 60, 67, 72],
+  [36, 55, 62, 64, 69], [43, 58, 62, 65, 69], [33, 52, 55, 60, 64],
+  [38, 57, 62, 66, 76], [31, 55, 59, 62, 69], [40, 55, 59, 62, 69]
+]
+const score = [
+  { bpm: 78, changes: [6, 7, 8, 6, 7, 3, 7, 6], motif: [2, 4, -1, 3, 2, -1, 1, -1] },
+  { bpm: 92, changes: [0, 3, 2, 3, 1, 2, 4, 5], motif: [1, -1, 3, 2, -1, 4, 2, -1] },
+  { bpm: 70, changes: [2, 3, 0, 1, 4, 2, 3, 0], motif: [4, -1, -1, 2, 3, -1, 4, 1] },
+  { bpm: 66, changes: [0, 5, 1, 4, 0, 1, 4, 5], motif: [2, -1, -1, 1, -1, -1, 3, 2] }
+]
+const hz = midi => 440 * 2 ** ((midi - 69) / 12)
+const level = 0.74
+const cooldowns = { step: 0.12, click: 0.06, attack: 0.09, hit: 0.055, kill: 0.095, hurt: 0.12 }
+
+export function createSound() {
+  let ctx, master, music, effects, noise, bowed, reed, brass
+  let enabled = true, paused = false, attempted = false, sleepTimer
+  let island = 0, danger = false, pulse = 0, next = 0, variation = 0
+  const last = Object.create(null)
+
+  function gain(target, amount) {
+    const node = ctx.createGain()
+    node.gain.value = amount
+    node.connect(target)
+    return node
+  }
+
+  function setup() {
+    const Audio = globalThis.AudioContext || globalThis.webkitAudioContext
+    if (!Audio) return
+    ctx = new Audio({ latencyHint: 'interactive' })
+    const limiter = ctx.createDynamicsCompressor()
+    limiter.threshold.value = -12
+    limiter.knee.value = 8
+    limiter.ratio.value = 7
+    limiter.attack.value = 0.004
+    limiter.release.value = 0.17
+    limiter.connect(ctx.destination)
+    master = gain(limiter, 0)
+    music = gain(master, 0.82)
+    effects = gain(master, 1)
+
+    // A small stereo hall shared by all voices. Random reflections decay into a diffuse tail.
+    const room = ctx.createConvolver()
+    const ir = ctx.createBuffer(2, Math.floor(ctx.sampleRate * 1.36), ctx.sampleRate)
+    const random = () => Math.random() * 2 - 1
+    for (let ch = 0; ch < 2; ch++) {
+      const data = ir.getChannelData(ch)
+      let low = 0
+      for (let i = Math.floor(ctx.sampleRate * 0.022); i < data.length; i++) {
+        low += (random() - low) * 0.36
+        data[i] = low * (1 - i / data.length) ** 3
+      }
+    }
+    room.buffer = ir
+    room.connect(master)
+    music.connect(gain(room, 0.39))
+    effects.connect(gain(room, 0.17))
+
+    noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate)
+    const track = noise.getChannelData(0)
+    for (let i = 0; i < track.length; i++) track[i] = random()
+    const wave = overtones => ctx.createPeriodicWave(new Float32Array(overtones.length), new Float32Array(overtones))
+    bowed = wave([0, 1, 0.46, 0.23, 0.18, 0.13, 0.07, 0.05, 0.04, 0.03, 0.02])
+    reed = wave([0, 1, 0.13, 0.3, 0.07, 0.11, 0.025, 0.03])
+    brass = wave([0, 0.65, 0.8, 1, 0.5, 0.26, 0.1, 0.06])
+  }
+
+  function sync() {
+    if (!ctx) return
+    clearTimeout(sleepTimer)
+    const live = enabled && !paused
+    master.gain.setTargetAtTime(live ? level : 0, ctx.currentTime, 0.013)
+    if (live) {
+      if (ctx.state !== 'running') ctx.resume().catch(() => {})
+    } else {
+      sleepTimer = setTimeout(() => {
+        if (paused || !enabled) ctx.suspend().catch(() => {})
+      }, 90)
+    }
+  }
+
+  function unlock() {
+    attempted = true
+    if (!enabled || paused) return
+    if (!ctx) {
+      try { setup() }
+      catch {
+        ctx?.close().catch(() => {})
+        ctx = null
+        return
+      }
+      sync()
+    } else if (ctx.state !== 'running') {
+      sync()
+    }
+  }
+
+  function setEnabled(value) {
+    enabled = Boolean(value)
+    if (enabled && attempted && !ctx) unlock()
+    else sync()
+  }
+
+  function suspend(value) {
+    if (paused === Boolean(value)) return
+    paused = Boolean(value)
+    sync()
+  }
+
+  function voice(src, bus, time, length, volume, attack, pan, hold = 0) {
+    const out = gain(bus, 0)
+    const env = out.gain
+    env.setValueAtTime(0, time)
+    env.linearRampToValueAtTime(volume, time + attack)
+    if (hold) env.linearRampToValueAtTime(volume * 0.78, time + attack + hold)
+    env.exponentialRampToValueAtTime(0.00001, time + length)
+    env.linearRampToValueAtTime(0, time + length + 0.008)
+    if (pan && ctx.createStereoPanner) {
+      const panner = ctx.createStereoPanner()
+      panner.pan.value = pan
+      src.connect(panner)
+      panner.connect(out)
+    } else src.connect(out)
+  }
+
+  function note(bus, time, frequency, volume, length, shape = 'sine', attack = 0.008, pan = 0, end = 0, hold = 0) {
+    const osc = ctx.createOscillator()
+    if (typeof shape === 'string') osc.type = shape
+    else osc.setPeriodicWave(shape)
+    osc.frequency.setValueAtTime(frequency, time)
+    if (end) osc.frequency.exponentialRampToValueAtTime(end, time + length * 0.73)
+    voice(osc, bus, time, length, volume, attack, pan, hold)
+    osc.start(time)
+    osc.stop(time + length + 0.012)
+  }
+
+  function wind(bus, time, start, end, volume, length, attack, pan = 0, resonance = 0.7) {
+    const source = ctx.createBufferSource()
+    source.buffer = noise
+    source.loop = length > 1.2
+    const filter = ctx.createBiquadFilter()
+    filter.type = 'bandpass'
+    filter.Q.value = resonance
+    filter.frequency.setValueAtTime(start, time)
+    filter.frequency.exponentialRampToValueAtTime(end, time + length)
+    source.connect(filter)
+    voice(filter, bus, time, length, volume, attack, pan)
+    source.start(time, Math.random() * 0.75)
+    source.stop(time + length + 0.012)
+  }
+
+  function bell(bus, time, pitch, volume, length, pan = 0) {
+    const f = hz(pitch)
+    note(bus, time, f, volume, length, 'sine', 0.006, pan)
+    note(bus, time, f * 2.007, volume * 0.34, length * 0.48, 'sine', 0.003, pan)
+    note(bus, time, f * 3.98, volume * 0.115, length * 0.24, 'sine', 0.002, pan)
+  }
+
+  function beat(time, eighth) {
+    const area = score[island]
+    const bar = Math.floor(pulse / 8)
+    const index = pulse % 8
+    const chord = chords[area.changes[bar % 8]]
+    const minor = island === 3
+    const pan = bar % 2 ? -0.36 : 0.36
+    if (index === 0) {
+      const duration = eighth * 8
+      const bass = hz(chord[0])
+      note(music, time, bass, 0.097, duration + 1.7, bowed, 0.24, 0, bass * 1.002, duration * 0.68)
+      for (let i = 1; i <= 3; i++) {
+        const f = hz(chord[i])
+        note(music, time, f * 0.998, 0.047, duration + 1.9, bowed, 0.47, (i - 2) * 0.63, f * 1.002, duration * 0.6)
+        note(music, time, f * 1.004, 0.027, duration + 1.8, reed, 0.76, (2 - i) * 0.52, f * 0.997, duration * 0.48)
+      }
+      wind(music, time, minor ? 260 : 520, island === 1 ? 1700 : 860, 0.047, duration + 2.3, duration * 0.58, pan)
+      if (bar % 4 === 0) bell(music, time, chord[2] - (minor ? 12 : 0), 0.07, 4.8, -pan)
+    }
+    if (danger) {
+      const strong = index === 0 || index === 4
+      if (strong || index === 3 || index === 6) {
+        note(music, time, strong ? 154 : 185, strong ? 0.21 : 0.11, 0.47, 'sine', 0.004, 0, strong ? 36 : 58)
+        wind(music, time, 980, 220, 0.14, 0.26, 0.003, -pan)
+      }
+      const pitch = chord[[0, 1, 0, 2, 0, 1, 3, 1][index]]
+      note(music, time, hz(pitch), strong ? 0.093 : 0.062, eighth * 1.57, brass, 0.03, pan)
+      if (index === 0 || index === 5) note(music, time, hz(chord[3]), 0.04, eighth * 3, reed, 0.08, -pan)
+    } else {
+      let part = area.motif[(index + ((bar & 2) ? 2 : 0)) % 8]
+      if (part > 0 && (bar % 4 !== 3 || index < 4)) {
+        if (bar >= 8 && part === 4) part = 2
+        const pitch = chord[part] - (minor ? 12 : 0)
+        if (island === 2 || index % 2 === 1) {
+          bell(music, time, pitch + (island === 2 && part < 4 ? 12 : 0), 0.047, 1.92, pan)
+        } else {
+          const f = hz(pitch)
+          note(music, time, f * 0.993, 0.056, 1.82, reed, 0.09, -pan, f * 1.003, 0.26)
+        }
+      }
+    }
+    pulse = (pulse + 1) % 128
+  }
+
+  // Follow the audio clock. A slow render frame must never replay a backlog of notes.
+  function update(dt, zone, battle) {
+    island = score[zone] ? zone : 0
+    danger = Boolean(battle)
+    if (!ctx || paused || !enabled || ctx.state !== 'running') return
+    const now = ctx.currentTime
+    if (next < now) next = now + 0.012
+    if (next < now + 0.14) {
+      const eighth = 30 / (danger ? 128 : score[island].bpm)
+      beat(next, eighth)
+      next += eighth
+    }
+  }
+
+  function play(name) {
+    if (!ctx || paused || !enabled) return
+    const t = ctx.currentTime + 0.004
+    if (t - last[name] < (cooldowns[name] || 0.05)) return
+    last[name] = t
+    const shift = 0.94 + Math.random() * 0.12
+    const pan = variation++ % 2 ? -0.26 : 0.26
+    const fx = effects
+    switch (name) {
+      case 'step':
+        wind(fx, t, 1450 * shift, 360, 0.073, 0.13, 0.006, pan)
+        note(fx, t, 138 * shift, 0.052, 0.154, 'sine', 0.005, pan, 66)
+        break
+      case 'jump':
+      case 'dodge':
+        wind(fx, t, 420, name === 'jump' ? 1400 : 3700, 0.18, 0.49, 0.083, pan)
+        if (name === 'dodge') note(fx, t, 356, 0.066, 0.36, reed, 0.052, -pan, 97)
+        break
+      case 'land':
+        note(fx, t, 170, 0.155, 0.29, 'sine', 0.005, 0, 51)
+        wind(fx, t, 1250, 194, 0.14, 0.32, 0.006)
+        break
+      case 'attack':
+        wind(fx, t, 710, 5200, 0.25, 0.25, 0.074, pan)
+        note(fx, t, 390 * shift, 0.105, 0.34, 'triangle', 0.044, -pan, 75)
+        bell(fx, t + 0.057, 81, 0.052, 0.43, -pan)
+        break
+      case 'skill':
+        wind(fx, t, 290, 6100, 0.31, 0.89, 0.24, 0, 1.3)
+        note(fx, t + 0.18, 182, 0.26, 1.13, 'sine', 0.012, 0, 33)
+        ;[62, 69, 74, 81, 86].forEach((n, i) => bell(fx, t + i * 0.047, n, 0.08, 1.19, i * 0.3 - 0.6))
+        break
+      case 'hit':
+        note(fx, t, 298 * shift, 0.19, 0.214, 'triangle', 0.003, pan, 69)
+        wind(fx, t, 2900, 320, 0.21, 0.19, 0.003, pan)
+        break
+      case 'hurt':
+        note(fx, t, 158, 0.28, 0.56, brass, 0.007, 0, 49)
+        wind(fx, t, 1260, 170, 0.28, 0.53, 0.007)
+        break
+      case 'kill':
+        wind(fx, t, 2800, 290, 0.17, 0.77, 0.023, pan)
+        bell(fx, t + 0.025, 74, 0.092, 1.13, -pan)
+        bell(fx, t + 0.094, 81, 0.074, 0.92, pan)
+        break
+      case 'quest':
+      case 'level':
+      case 'story': {
+        const theme = name === 'level' ? [62, 69, 74, 78, 81] : name === 'quest' ? [69, 76, 81] : [50, 57, 64]
+        theme.forEach((n, i) => bell(fx, t + i * 0.123, n, 0.106, 2.56, (i - 2) * 0.17))
+        break
+      }
+      case 'click':
+        bell(fx, t, 78, 0.067, 0.22)
+        break
+    }
+    if (name === 'hurt' || name === 'skill' || name === 'story') {
+      music.gain.cancelScheduledValues(t)
+      music.gain.setTargetAtTime(0.36, t, 0.034)
+      music.gain.setTargetAtTime(0.82, t + (name === 'story' ? 1.4 : 0.31), 0.39)
+    }
+  }
+
+  return { unlock, setEnabled, play, update, suspend }
+}

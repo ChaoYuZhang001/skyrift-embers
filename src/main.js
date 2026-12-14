@@ -1,0 +1,423 @@
+import * as T from 'three'
+import {createElement,Map as MapIcon,Users,BookOpen,Volume2,VolumeX,Settings,Wind,Sparkles,Feather,ChevronsUp,WandSparkles,SkipForward,ChevronDown,X,Maximize,Home,ArrowLeftRight,Copy,Download,Orbit,Plus,MessageCircle,Compass} from 'lucide'
+import {createHero} from './hero.js'
+import {createCity} from './city.js'
+import {createParty} from './party.js'
+import {world,onLand,zone} from './world.js'
+import {createAdventure} from './adventure.js'
+import {planner} from './route.js'
+import {createSound} from './sound.js'
+import {drawMap,names} from './atlas.js'
+import {get,set,decode,encode,valid} from './save.js'
+
+const $=id=>document.getElementById(id)
+const icons={atlas:MapIcon,talents:Orbit,party:Users,journal:BookOpen,audio:Volume2,menu:Settings,settings:Settings,
+  skill:Sparkles,attack:WandSparkles,jump:ChevronsUp,dodge:Wind,interact:MessageCircle,skip:SkipForward,next:ChevronDown,
+  close:X,screen:Maximize,back:Home,transfer:ArrowLeftRight,copy:Copy,restore:Download,trace:Compass}
+function showText(el,s){if(el.textContent!==s)el.textContent=s}
+for(const el of document.querySelectorAll('[data-i]')){
+ el.prepend(createElement(icons[el.dataset.i]))
+ if(el.title)el.setAttribute('aria-label',el.title)
+}
+let notice
+function toast(msg){
+ clearTimeout(notice)
+ $('toast').textContent=msg
+ $('toast').classList.add('shown')
+ notice=setTimeout(()=>$('toast').classList.remove('shown'),2400)
+}
+const {sin,cos,min,max,hypot,atan2,PI}=Math
+const clamp=(v,l,h)=>max(l,min(v,h))
+const turn=(a,b,k)=>a+atan2(sin(b-a),cos(b-a))*k
+const canvas=$('world')
+const saved=get(),data=valid(saved)?saved:null
+const options=Object.assign({quality:'auto',sound:true,sensitivity:1},get('skyrift.options'))
+const sound=createSound()
+function audio(){
+ sound.setEnabled(options.sound)
+ $('audio').replaceChildren(createElement(options.sound?Volume2:VolumeX))
+ $('sounds').checked=options.sound
+ set(options,'skyrift.options')
+}
+audio()
+$('audio').onclick=()=>{options.sound=!options.sound;audio();sound.unlock()}
+$('sounds').onchange=()=>{options.sound=$('sounds').checked;audio();sound.unlock()}
+window.addEventListener('pointerdown',()=>sound.unlock(),{capture:true})
+const coarse=matchMedia('(pointer:coarse)').matches
+const gl=canvas.getContext('webgl2',{antialias:true,alpha:false,powerPreference:'high-performance'})
+if(!gl){
+ $('intro span').textContent='无法启动 WebGL 2，请检查浏览器的硬件加速设置。'
+ throw Error('WebGL 2 unavailable')
+}
+const renderer=new T.WebGLRenderer({canvas,context:gl,antialias:true})
+const camera=new T.PerspectiveCamera(63,1,.07,570),scene=new T.Scene()
+renderer.shadowMap.enabled=true
+renderer.shadowMap.type=T.PCFShadowMap
+let ratio=coarse?1.25:1.5
+function resize(){
+ const w=innerWidth,h=innerHeight
+ camera.aspect=w/h;camera.fov=w<h?70:63
+ camera.updateProjectionMatrix()
+ const q=options.quality
+ renderer.setPixelRatio(min(devicePixelRatio||1,q==='high'?2:q==='speed'?.8:ratio,Math.sqrt((q==='high'?6000000:3000000)/(w*h))))
+ renderer.setSize(w,h,false)
+}
+addEventListener('resize',resize);resize()
+const terrain=world(scene,coarse),city=createCity(scene),hero=createHero(),player=hero.root
+scene.add(player)
+const walls=city.obstacles.concat(terrain.obs,[{x:3,z:8,r:.75},{x:-13,z:12,r:.75}])
+const plan=planner(walls)
+let route=[],lock=false
+const p=player.position
+p.set(data?.x??0,0,data?.z??22)
+player.rotation.y=data?.face??0
+let yaw=data?.yaw??0,pitch=.314,zoom=5.82,shake=0,fall=0,dodge=0,rollAngle=0
+let elapsed=0,panel='',cut=null,loaded=false,freezeSave=false,lastStep=0,autoYaw=null
+const keys=new Set(),pulses=new Set(),held=new Set(),stick={x:0,y:0,id:null}
+let drag=null,speed=0,travel=0,anim={}
+function snapshot(){return {v:1,x:p.x,z:p.z,yaw,face:player.rotation.y,a:game.serialize()}}
+function save(){
+ if(loaded&&!freezeSave&&!set(snapshot()))toast('浏览器未能保存，请使用进度码')
+}
+function respawn(){
+ route=[];lock=false
+ p.set(0,0,22);yaw=0;autoYaw=null;player.rotation.y=0;fall=dodge=speed=0;pitch=.314
+}
+function play(name){
+ if(name==='hurt')shake=.22
+ if(name==='hit')shake=.08
+ if(name==='skill')shake=.13
+ sound.play(name)
+}
+function clearKeys(){
+ keys.clear();held.clear();pulses.clear();stick.x=stick.y=0;stick.id=null;drag=null
+ $('stick').firstChild.style.transform=''
+}
+function story(info){
+ route=[];lock=false
+ clearKeys();autoYaw=null;speed=0;fall=dodge=p.y=0
+ cut={...info,start:elapsed,focus:elapsed,index:0}
+ $('story').hidden=false;$('ui').hidden=true
+ showText($('dialogue').querySelector('b'),info.title)
+ showText($('dialogue').querySelector('span'),info.lines[0])
+ play('story')
+}
+function next(skip=false){
+ if(!cut)return
+ if(skip||++cut.index>=cut.lines.length){
+   cut=null;$('story').hidden=true;$('ui').hidden=false;save()
+ }else{
+   cut.focus=elapsed
+   showText($('dialogue').querySelector('span'),cut.lines[cut.index]);play('click')
+ }
+}
+$('skip').onclick=()=>next(true);$('dialogue').onclick=()=>next()
+$('story').onclick=e=>{if(e.target===$('story'))next()}
+const game=createAdventure(scene,{sound:play,toast,save,respawn,story},data?.a),s=game.state
+const party=createParty(scene,$('party'),toast)
+const menus={atlas:'浮光王域',talents:'旅者天赋',journal:'旅途记录',party:'同行',settings:'设置'}
+function talents(){
+ showText($('stat'),'等级 '+s.level+'　·　经验 '+s.xp+' / '+s.nextXp+'　·　天赋点 '+s.points)
+ $('traits').replaceChildren()
+ for(let [id,label,tip] of [['power','共鸣','攻击和星潮伤害增加 18%'],['vitality','生息','生命上限增加 25'],['haste','流转','星潮冷却缩短 0.5 秒']]){
+   let row=document.createElement('div'),b=document.createElement('button'),text=document.createElement('div'),note=document.createElement('small')
+   text.textContent=label+'　'+s.upgrades[id]+' / 5';note.textContent=tip;text.append(note)
+   b.append(createElement(Plus));b.title='提升'+label;b.disabled=s.points===0||s.upgrades[id]===5
+   b.onclick=()=>{game.upgrade(id);talents()}
+   row.append(text,b);$('traits').append(row)
+ }
+}
+function menu(id=''){
+ if(cut)return
+ if(panel===id)id=''
+ clearKeys();panel=id
+ $('overlay').hidden=!id;$('ui').hidden=!!id
+ for(let key of Object.keys(menus))$(key).hidden=key!==id
+ if(!id){canvas.focus();save();return}
+ play('click')
+ $('heading').textContent=menus[id];$('badge').replaceChildren(createElement(icons[id]))
+ if(id==='talents')talents()
+ if(id==='party')party.open()
+ if(id==='atlas'){
+   drawMap($('large'),p,yaw,s,party.position,true)
+   $('atlasInfo').textContent=s.questTitle+'　·　'+s.objective
+ }
+ if(id==='journal'){
+   let el=$('journal')
+   el.querySelector('h2').textContent=s.questTitle
+   el.querySelector('p').textContent=s.objective
+   let ol=el.querySelector('ol');ol.replaceChildren()
+   ;['未响的钟','风的名字','镜中的海','深处的回声','给弥拉的信','余音'].forEach((name,i)=>{
+     let li=document.createElement('li')
+     li.textContent=i<=s.chapter?name+(i<s.chapter?'　·　已完成':''):'尚未开启'
+     if(i===s.chapter)li.className='current';ol.append(li)
+   })
+   $('numbers').textContent='记忆碎片 '+s.fragments+' / 6　·　沉钟殿 '+s.runs+' 次　·　逐风送信 '+(s.raceBest?(s.raceBest/1000).toFixed(2)+' 秒':'未完成')
+ }
+ if(id==='settings'){
+   $('storage').hidden=true;$('quality').value=options.quality;$('sensitivity').value=options.sensitivity
+ }
+}
+for(const b of document.querySelectorAll('[data-panel]'))b.onclick=()=>menu(b.dataset.panel)
+$('close').onclick=()=>menu()
+$('overlay').onclick=e=>{if(e.target===$('overlay'))menu()}
+$('quality').onchange=e=>{options.quality=e.target.value;set(options,'skyrift.options');resize()}
+$('sensitivity').oninput=e=>{options.sensitivity=Number(e.target.value);set(options,'skyrift.options')}
+$('screen').onclick=async()=>{
+ try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}
+ catch{toast('此浏览器暂不支持全屏')}
+}
+$('back').onclick=()=>{respawn();menu();toast('已返回晨曦城')}
+$('transfer').onclick=()=>{$('storage').hidden=!$('storage').hidden;$('code').value=encode(snapshot());$('storage').scrollIntoView({block:'nearest'})}
+$('copy').onclick=async()=>{
+ $('code').select()
+ try{await navigator.clipboard.writeText($('code').value);toast('已复制进度码')}
+ catch{toast(document.execCommand('copy')?'已复制进度码':'请手动复制选中内容')}
+}
+$('restore').onclick=()=>{
+ const d=decode($('code').value.trim())
+ if(!d)return toast('进度码无效')
+ if(confirm('读取等级 '+d.a.level+' 的进度并覆盖本机存档？')){
+   if(!set(d))return toast('浏览器未能保存')
+   freezeSave=true;location.reload()
+ }
+}
+function trace(){
+ if(!s.target)return
+ if(s.enemy){
+   lock=!lock
+   autoYaw=null
+   return
+ }
+ if(route.length){route=[];autoYaw=null;return}
+ autoYaw=atan2(p.x-s.target.x,p.z-s.target.z)
+ if(!s.raceTime&&!s.enemy&&hypot(p.x-s.target.x,p.z-s.target.z)>2.5){
+   route=plan(p,s.target)
+   if(!route.length)toast('暂时无法到达，请移至道路后重试')
+ }
+}
+$('trace').onclick=trace
+const hot={KeyM:'atlas',KeyC:'talents',KeyP:'party',KeyJ:'journal',Escape:'settings'}
+const act={KeyF:'interact',KeyE:'interact',KeyQ:'skill',KeyK:'attack',Space:'jump',ShiftLeft:'dodge',ShiftRight:'dodge'}
+addEventListener('keydown',e=>{
+ if(e.code==='Escape'){if(cut)next(true);else menu(panel?'':'settings');return}
+ if(e.ctrlKey||e.metaKey||e.altKey||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return
+ sound.unlock()
+ if(e.code==='Space'||e.code.startsWith('Arrow'))e.preventDefault()
+ if(e.repeat)return
+ if(cut){if(['Enter','KeyF','Space','KeyE'].includes(e.code))next();return}
+ if(hot[e.code])return menu(hot[e.code])
+ if(panel)return
+ if(e.code==='KeyT')trace()
+ keys.add(e.code)
+ if(act[e.code])pulses.add(act[e.code])
+})
+addEventListener('keyup',e=>keys.delete(e.code))
+addEventListener('blur',clearKeys)
+addEventListener('pagehide',save)
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){clearKeys();save()}
+ sound.suspend(document.hidden)
+})
+for(const button of document.querySelectorAll('[data-action]')){
+ const name=button.dataset.action
+ button.onpointerdown=e=>{button.setPointerCapture(e.pointerId);held.add(name);pulses.add(name)}
+ button.onlostpointercapture=()=>held.delete(name)
+ button.onclick=e=>{if(!e.detail)pulses.add(name)}
+}
+const joystick=$('stick')
+function joy(e){
+ if(e.pointerId!==stick.id)return
+ let b=joystick.getBoundingClientRect(),x=e.clientX-b.left-b.width/2,y=e.clientY-b.top-b.height/2
+ let f=max(hypot(x,y),b.width*.34)
+ stick.x=x/f;stick.y=y/f
+ joystick.firstChild.style.transform='translate('+stick.x*b.width*.32+'px,'+stick.y*b.width*.32+'px)'
+}
+joystick.onpointerdown=e=>{joystick.setPointerCapture(e.pointerId);stick.id=e.pointerId;joy(e)}
+joystick.onpointermove=joy
+joystick.onlostpointercapture=()=>{stick.id=null;stick.x=stick.y=0;joystick.firstChild.style.transform=''}
+canvas.oncontextmenu=e=>e.preventDefault()
+canvas.onpointerdown=e=>{
+ if(drag||panel||cut)return
+ canvas.setPointerCapture(e.pointerId)
+ drag={id:e.pointerId,x:e.clientX,y:e.clientY,total:0,start:performance.now(),button:e.button}
+}
+canvas.onpointermove=e=>{
+ if(!drag||drag.id!==e.pointerId)return
+ const x=e.clientX-drag.x,y=e.clientY-drag.y
+ drag.x=e.clientX;drag.y=e.clientY;drag.total+=hypot(x,y)
+ lock=false;autoYaw=null;yaw-=x*.005*options.sensitivity;pitch=clamp(pitch+y*.003*options.sensitivity,.12,1.3)
+}
+canvas.onpointerup=e=>{
+ if(!drag||drag.id!==e.pointerId)return
+ if(drag.total<7&&performance.now()-drag.start<420)pulses.add(drag.button===2?'dodge':'attack')
+ drag=null
+}
+canvas.onlostpointercapture=()=>drag=null
+canvas.onwheel=e=>{zoom=clamp(zoom+.004*e.deltaY,3.7,9)}
+function walk(dx,dz){
+ let x=p.x+dx,z=p.z+dz
+ if(!onLand(x,z)){
+   if(onLand(p.x,z))x=p.x
+   else if(onLand(x,p.z))z=p.z
+   else return
+ }
+ for(let o of walls){
+   const ax=x-o.x,az=z-o.z,d2=ax*ax+az*az
+   if(d2<o.r*o.r){
+     const factor=o.r/Math.sqrt(d2||1)
+     x=o.x+ax*factor;z=o.z+az*factor
+   }
+ }
+ if(onLand(x,z)){p.x=x;p.z=z}
+}
+function down(k){return keys.has(k)?1:0}
+function simulate(dt){
+ let x=down('KeyD')-down('KeyA')+stick.x,y=down('KeyS')-down('KeyW')+stick.y
+ const steering=down('ArrowLeft')-down('ArrowRight')
+ if(steering){autoYaw=null;lock=false}
+ if(!s.enemy)lock=false
+ let aimYaw=null
+ if(lock){
+   aimYaw=atan2(p.x-s.enemy.x,p.z-s.enemy.z)
+   autoYaw=aimYaw
+ }
+ yaw+=steering*dt*2.3
+ if(autoYaw!==null){
+   yaw=turn(yaw,autoYaw,1-Math.exp(-dt*12))
+   if(Math.abs(sin(yaw-autoYaw))<.001)autoYaw=null
+ }
+ pitch=clamp(pitch+(down('ArrowDown')-down('ArrowUp'))*dt,.12,1.3)
+ let desired=min(1,hypot(x,y))
+ if(desired>.1||pulses.size||s.enemy||steering||drag){
+   if(route.length)autoYaw=null
+   route=[]
+ }
+ if(route.length){
+   while(route.length&&hypot(p.x-route[0].x,p.z-route[0].z)<.82)route.shift()
+   if(hypot(p.x-s.target.x,p.z-s.target.z)<2.42)route=[]
+   if(route.length){
+     travel=atan2(p.x-route[0].x,p.z-route[0].z)
+     autoYaw=travel;desired=1
+   }else{
+     speed=0;autoYaw=atan2(p.x-s.target.x,p.z-s.target.z)
+   }
+ }else if(desired>.1)travel=(aimYaw??yaw)+atan2(-x,-y)
+ speed+=(desired-speed)*(1-Math.exp(-dt*18))
+ let actions={attack:!!(held.has('attack')||down('KeyK')||pulses.has('attack')),skill:pulses.has('skill'),dodge:false,interact:pulses.has('interact')}
+ if(pulses.has('dodge')&&!dodge&&!fall){
+   dodge=.001;rollAngle=desired>.1?travel:player.rotation.y;actions.dodge=true
+ }
+ if(pulses.has('jump')&&!fall&&!dodge){fall=.001;play('jump')}
+ pulses.clear()
+ if(dodge){
+   walk(-sin(rollAngle)*dt*10,-cos(rollAngle)*dt*10)
+   dodge+=dt/.47;if(dodge>=1)dodge=0
+ }else{
+   let distance=speed*dt*(s.attack||s.skill?4.6:8.2)
+   if(speed>.01){
+     walk(-sin(travel)*distance,-cos(travel)*distance)
+     player.rotation.y=turn(player.rotation.y,travel,1-Math.exp(-dt*15))
+   }
+   if(speed>.4&&!fall&&elapsed-lastStep>.305){play('step');lastStep=elapsed}
+ }
+ if(fall){fall+=dt/.81;if(fall>=1){fall=0;play('land')}}
+ p.y=6.3*fall*(1-fall)
+ game.update(dt,elapsed,player,actions)
+ anim={speed,attack:s.attack,skill:s.skill,hurt:s.hurt,jump:fall,dodge}
+}
+const pivot=new T.Vector3(),pos=new T.Vector3(),look=new T.Vector3(),aim=new T.Vector3()
+function cameraFrame(dt){
+ shake*=Math.exp(-dt*9)
+ if(cut){
+   const a=atan2(p.x-cut.x,p.z-cut.z),d=elapsed-cut.focus
+   const side=cut.index%3,b=a+(1.04+sin(d*.33)*.18)*(side===1?-1:1)
+   const dist=(side===2?8:4.3)-min(1,d*.17)
+   look.set(cut.x,1.25,cut.z)
+   pos.set(cut.x+sin(b)*dist,side===2?3.9:1.66+cos(d*.4)*.2,cut.z+cos(b)*dist)
+   if(side===1&&hypot(p.x-cut.x,p.z-cut.z)<4){
+     look.set(p.x,1.22,p.z)
+     pos.set(p.x-sin(b)*dist*.78,1.47,p.z-cos(b)*dist*.78)
+   }
+ }else{
+   const lift=s.enemy?.19:0,ang=pitch+lift
+   pivot.set(p.x,1.13+p.y*.52,p.z)
+   let length=zoom*(s.enemy?1.33:1)*(camera.aspect>1.92?1.09:1)
+   for(let o of walls){
+     let x=o.x-p.x,z=o.z-p.z,d=x*sin(yaw)+z*cos(yaw)
+     if(d<=0||d>length+o.r||o.r<.75)continue
+     let side=x*cos(yaw)-z*sin(yaw)
+     if(Math.abs(side)<o.r+.2)length=min(length,max(1.52,(d-Math.sqrt((o.r+.2)**2-side**2)-.25)/cos(ang)))
+   }
+   pos.set(p.x+length*sin(yaw)*cos(ang),pivot.y+length*sin(ang),p.z+length*cos(yaw)*cos(ang))
+   let targetPitch=ang-(s.enemy?.14:.277)+min(.4,max(0,1.24/length-.225))
+   look.set(pos.x-sin(yaw)*cos(targetPitch)*10,pos.y-sin(targetPitch)*10,pos.z-cos(yaw)*cos(targetPitch)*10)
+ }
+ camera.position.copy(pos)
+ camera.position.x+=shake*sin(elapsed*91);camera.position.y+=shake*.7*cos(elapsed*74)
+ camera.lookAt(look);camera.updateMatrixWorld()
+}
+const action=$('action'),marker=$('marker'),enemy=$('enemy'),skill=document.querySelector('[data-action=skill] span')
+function hud(){
+ $('trace').classList.toggle('tracking',route.length>0||lock)
+ showText($('area'),names[zone(p.x,p.z)])
+ showText($('level'),'Lv. '+s.level)
+ showText($('health'),Math.ceil(s.hp)+' / '+s.maxHp)
+ $('hp').style.width=s.hp/s.maxHp*100+'%'
+ $('xp').style.width=s.xp/s.nextXp*100+'%'
+ $('unspent').hidden=!s.points;showText($('unspent'),String(s.points))
+ showText($('quest'),s.questTitle);showText($('objective'),s.objective)
+ showText(skill,s.skillCooldown>0?s.skillCooldown.toFixed(1):'')
+ action.hidden=!s.interact;showText(action.querySelector('span'),s.interact)
+ enemy.hidden=!s.enemy
+ if(s.enemy){
+  showText(enemy.firstChild,s.enemy.name);enemy.querySelector('i').style.width=s.enemy.hp/s.enemy.maxHp*100+'%'
+ }
+ $('veil').style.setProperty('--damage',s.hurt?'rgba(210,22,35,'+(1-s.hurt)*.72+')':'transparent')
+ let target=s.target
+ marker.hidden=true
+ if(target){
+   let d=hypot(p.x-target.x,p.z-target.z),meters=Math.round(d)+' m'
+   showText($('distance'),meters)
+   aim.set(target.x,target.type==='shrine'?3.25:s.enemy?.boss?5.5:2.42,target.z).project(camera)
+   if(aim.z<1&&aim.z>-1&&Math.abs(aim.x)<.95&&Math.abs(aim.y)<.7&&d>3.4){
+     marker.hidden=false;marker.style.left=(aim.x+1)*50+'%';marker.style.top=(1-aim.y)*50+'%'
+     showText(marker.lastChild,meters)
+   }
+ }
+ drawMap($('mini'),p,yaw,s,party.position)
+}
+let last=performance.now(),lastHud=0,lastSave=0,frameTime=0,frames=0
+function frame(now){
+ let delta=max(0,(now-last)/1000),dt=min(.1,delta)
+ last=now
+ if(!panel){
+   elapsed+=dt
+   if(!cut)simulate(dt)
+   hero.update(elapsed,dt,cut?{}:anim)
+   city.update(elapsed,dt)
+   cameraFrame(dt)
+   terrain.update(elapsed,p,camera)
+   if(!cut&&now-lastHud>48){hud();lastHud=now}
+   sound.update(dt,zone(p.x,p.z),!!s.enemy)
+   if(elapsed-lastSave>4){save();lastSave=elapsed}
+ }
+ party.update(dt,elapsed,player,anim)
+ renderer.render(scene,camera)
+ if(!loaded){
+   loaded=true;$('intro').hidden=true;$('ui').hidden=false;hud()
+   performance.mark('world-rendered')
+   requestAnimationFrame(()=>performance.mark('world-interactive'))
+ }
+ if(options.quality==='auto'&&!document.hidden&&!panel&&delta<.5){
+   frameTime+=delta;frames++
+   if(frameTime>3){
+     const hz=frames/frameTime
+     const next=clamp(ratio+(hz<33?-.2:hz>55?.1:0),.75,coarse?1.4:1.75)
+     if(next!==ratio){ratio=next;resize()}
+     frames=frameTime=0
+   }
+ }
+ requestAnimationFrame(frame)
+}
+frame(last)
