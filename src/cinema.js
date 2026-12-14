@@ -169,6 +169,10 @@ export function createCinema(scene){
   let active=null, actor=null, saved=null, shore, echoShell, memory=null, cue=0
   const paused=[]
   function end(){
+    if(actor&&active?.finale){
+      actor.visible=false
+      actor.children[0].scale.setScalar(2.26)
+    }
     if(actor && saved){
       for(const [o,p,a] of saved){o.position.copy(p);o.rotation.copy(a)}
     }
@@ -287,6 +291,26 @@ export function createCinema(scene){
       }
       if(closure)glints.visible=false
       else sparks(x,.1,z,1.27,2.4,dawn,t,32)
+    }else if(cut.finale){
+      const release=smooth((d-1.48)/1.35), rise=smooth((d-.4)/2.5)
+      const view=f+.62-.82*smooth(d/3.3)
+      const centerY=2.8+.82*rise
+      orbit(x,centerY,z,view,portrait*(6.65-.85*u+3.24*rise),2.23+.51*u)
+      lens=40+3*rise
+      if(actor){
+        const body=actor.children[0]
+        actor.rotation.y=f
+        body.position.y=centerY+.07*sin(t*3)+2.73*release*release
+        body.rotation.x=.17-.41*rise
+        body.rotation.z=.057*sin(t*4)
+        body.children[3].rotation.z=1.37*d+rise*1.81
+        body.scale.setScalar(2.26*(1-.999*release))
+      }
+      if(player.visible){paused.push(player);player.visible=false}
+      sparks(x,.81,z,3.12,7.2,pearl,d,136)
+      spiral(x,.15,z,7.8,2.2+release*1.68,dawn,d)
+      echo(x,centerY,z,2.65+5*rise,tide,d,true)
+      if(d>1.34&&cue===0){cue=1;play('seal')}
     }else if(title.includes('失声者')){
       const angle=gap>.5?f:PI
       const rise=smooth(d*1.24)

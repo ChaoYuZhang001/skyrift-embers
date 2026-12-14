@@ -19,6 +19,7 @@ performance.mark('context-ready')
 <div id="intro"><strong>天穹余烬</strong><i></i><span>正在进入晨曦城</span></div>
 <main id="ui" hidden>
   <div id="top">
+    <button id="exitDuel" data-i="close" title="退出试炼" hidden></button><time id="clock" hidden></time><button id="duelLock" data-i="trace" title="锁定敌人" hidden></button>
     <button id="map" data-panel="atlas" title="世界地图  M"><canvas width="360" height="360" id="mini"></canvas><b>北</b></button>
     <div id="place"><span id="area">晨曦城</span><small id="region">浮光王域</small></div>
   </div>
@@ -31,7 +32,7 @@ performance.mark('context-ready')
     <button data-i="menu" data-panel="settings" title="设置  Esc"></button>
   </nav>
   <div id="marker" hidden><span></span><strong></strong></div>
-  <div id="enemy" hidden><span></span><div><i></i></div></div>
+  <div id="enemy" hidden><span></span><div><i></i></div><section class="balance" hidden><i id="guard"></i></section><strong id="callout"></strong></div>
   <div id="vitals"><b id="level"></b><section><div class="line"><i id="hp"></i></div><div class="xp"><i id="xp"></i></div><em id="health"></em></section></div>
   <div id="stick"><i></i></div>
   <div id="keys">
@@ -67,7 +68,7 @@ performance.mark('context-ready')
       <div class="choices"><button data-i="sun">日轮</button><button data-i="moon">月轮</button><button data-i="star">星轮</button></div>
     </article>
     <article id="talents" hidden><div id="stat"></div><div id="traits"></div></article>
-    <article id="journal" hidden><h2></h2><p></p><ol></ol><div id="numbers"></div><div id="hallEvent"><div><b>烬光圣堂</b><small id="hallStatus"></small></div><button id="hallTrack" data-i="trace">追踪</button></div><div id="appleEvent"><div><b>苹果与风铃</b><small id="appleStatus"></small></div><button id="appleTrack" data-i="trace">追踪</button></div><div id="windEvent"><div><b>追逐星鳐</b><small id="windStatus"></small></div><button id="windTrack" data-i="flight">启程</button></div><div id="skyEvent"><div><b>云上星图</b><small id="skyStatus"></small></div><button id="skyTrack" data-i="flight">启程</button></div><div id="nightEvent"><div><b>归航灯</b><small id="nightStatus"></small></div><button id="nightTrack" data-i="trace">追踪</button></div><div id="memoryEvent"><div><b>窗台上的海螺</b><small>镜汐庭 · 弥拉的回忆</small></div><button id="memoryTrack" data-i="again" title="重看镜汐庭回忆">回放</button></div></article>
+    <article id="journal" hidden><h2></h2><p></p><ol></ol><div id="numbers"></div><div id="hallEvent"><div><b>烬光圣堂</b><small id="hallStatus"></small></div><button id="hallTrack" data-i="trace">追踪</button></div><div id="appleEvent"><div><b>苹果与风铃</b><small id="appleStatus"></small></div><button id="appleTrack" data-i="trace">追踪</button></div><div id="windEvent"><div><b>追逐星鳐</b><small id="windStatus"></small></div><button id="windTrack" data-i="flight">启程</button></div><div id="skyEvent"><div><b>云上星图</b><small id="skyStatus"></small></div><button id="skyTrack" data-i="flight">启程</button></div><div id="nightEvent"><div><b>归航灯</b><small id="nightStatus"></small></div><button id="nightTrack" data-i="trace">追踪</button></div><div id="duelEvent"><div><b>沉钟试炼</b><small>失声者 · 暮钟</small></div><button id="enterDuel" data-i="skill" title="独立试炼">挑战</button></div><div id="memoryEvent"><div><b>窗台上的海螺</b><small>镜汐庭 · 弥拉的回忆</small></div><button id="memoryTrack" data-i="again" title="重看镜汐庭回忆">回放</button></div></article>
     <article id="party" hidden></article>
     <article id="settings" hidden>
       <label>画面品质<select id="quality"><option value="auto">自适应</option><option value="high">精细</option><option value="speed">流畅</option></select></label>
@@ -83,6 +84,7 @@ performance.mark('context-ready')
         <div class="choices"><button data-i="copy" id="copy">复制进度码</button><button data-i="restore" id="restore">读取进度</button></div>
       </div>
     </article>
+    <article id="duelResult" hidden><h2 id="verdict"></h2><p id="score"></p><div class="choices"><button id="againDuel" data-i="again">再战</button><button id="returnDuel" data-i="back">回到旅程</button></div></article>
     <article id="incoming" hidden><h2 id="incomingName"></h2><p id="compare"></p><div class="choices"><button data-i="restore" id="acceptSave">接续旅程</button><button data-i="close" id="declineSave">保留本机进度</button></div></article>
   </div>
 </div>

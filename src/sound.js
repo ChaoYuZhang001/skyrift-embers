@@ -336,6 +336,26 @@ export function createSound() {
         music.gain.setTargetAtTime(.82,t+.77,.31)
         break
       }
+      case 'perfect':
+        wind(fx,t,3100,240,.16,.46,.006,-pan)
+        bell(fx,t,88,.116,1.03,-pan)
+        bell(fx,t+.054,95,.057,1.16,pan)
+        break
+      case 'tell':
+        note(fx,t,124,.083,.69,brass,.08,pan,311,.37)
+        wind(fx,t,318,2300,.075,.71,.23,pan)
+        break
+      case 'crash':
+        wind(fx,t,2210,120,.23,.77,.003)
+        note(fx,t,136,.19,.51,organ,.003,0,38,.38)
+        break
+      case 'shatter':
+      case 'reversal':
+        wind(fx,t,4500,146,.21,.66,.002)
+        toll(fx,t,55,.153)
+        bell(fx,t+.031,81,.088,.81,-pan)
+        if(name==='shatter')bell(fx,t+.078,88,.082,1.53,pan)
+        break
       case 'shell':
         wind(fx,t,1900,480,.067,.18,.006,.12)
         note(fx,t,410,.108,.11,brass,.002,.11,96)

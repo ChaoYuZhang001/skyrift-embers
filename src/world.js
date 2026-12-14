@@ -402,18 +402,22 @@ export function world(scene,lightweight){
   const smooth=T.MathUtils.smoothstep
   const direction=new T.Vector3()
   const dayTime={dawn:.14,dusk:.448,night:.7}
-  const anchor=new T.Vector3()
-  return {obs,light,get night(){return skyU.skyPhase.value.y},update(t,player,camera,period='auto',ground=0){
+  const anchor=new T.Vector3(),sunset=new T.Color(0xff9670),embers=new T.Color(0x9c3857)
+  return {obs,light,get night(){return skyU.skyPhase.value.y},update(t,player,camera,period='auto',ground=0,eclipse=0){
     wind.value=t
     sky.position.copy(camera.position);sky.material.uniforms.skyTime.value=t
     const x=Math.round(player.x/5)*5,z=Math.round(player.z/5)*5
     const phase=dayTime[period]??((t/660+.14)%1)
     const elevation=sin(phase*TAU)
-    const night=1-smooth(elevation,-.34,.18)
-    const dusk=1-smooth(Math.abs(elevation),.33,.79)
+    const night=Math.max(.82*eclipse,1-smooth(elevation,-.34,.18))
+    const dusk=Math.max(eclipse,1-smooth(Math.abs(elevation),.33,.79))
     const lampsOn=Math.min(1,night+dusk*.45)
     targets.forEach((out,i)=>out.copy(palettes[i][0]).lerp(palettes[i][1],dusk).lerp(palettes[i][2],night))
-    light.intensity=3.35-1.93*night-.41*dusk
+    if(eclipse){
+      light.color.lerp(sunset,eclipse*.86)
+      scene.fog.color.lerp(embers,eclipse*.64)
+    }
+    light.intensity=3.35-1.93*night-.41*dusk+.73*eclipse
     ambient.intensity=1.24-.49*night-.29*dusk*(1-night)
     fill.intensity=.65-.22*night
     direction.set(1.15*cos(phase*TAU),.15+Math.abs(elevation)*.82,-.48)

@@ -1,6 +1,6 @@
 # 天穹余烬 · Skyrift Embers
 
-[在线游玩](https://chaoyuzhang001.github.io/skyrift-embers/) · [追踪烬光圣堂](https://chaoyuzhang001.github.io/skyrift-embers/#palace) · [前往果摊](https://chaoyuzhang001.github.io/skyrift-embers/#market) · [追逐星鳐](https://chaoyuzhang001.github.io/skyrift-embers/#wind) · [窗台上的海螺](https://chaoyuzhang001.github.io/skyrift-embers/#memory) · v0.8.0
+[在线游玩](https://chaoyuzhang001.github.io/skyrift-embers/) · [追踪烬光圣堂](https://chaoyuzhang001.github.io/skyrift-embers/#palace) · [前往果摊](https://chaoyuzhang001.github.io/skyrift-embers/#market) · [追逐星鳐](https://chaoyuzhang001.github.io/skyrift-embers/#wind) · [窗台上的海螺](https://chaoyuzhang001.github.io/skyrift-embers/#memory) · [沉钟试炼](https://chaoyuzhang001.github.io/skyrift-embers/#dusk) · v0.9.0
 
 一款在浏览器中实时渲染的原创第三人称动作 RPG。打开 [docs/index.html](docs/index.html) 即可从晨曦城开始游戏。需要支持 WebGL 2 的浏览器。音乐在首次操作后播放。
 
@@ -11,6 +11,14 @@
 「设置」中可以开启剧情自动播放和本机中文朗读。朗读只选择本机可用的简体中文合成语音，设备没有合适语音时使用字幕。弥拉、阿洛与洛莎的眼神、表情和口型跟随台词节奏，支持词边界事件的系统语音会校正时间。切换台词或跳过时停止朗读。
 
 击退镜汐庭的敌人后，可以看到父亲把海螺放上家书。窗台、手指、海面和螺壳均为实时三维场景，随剧情首次创建。通过「旅途记录」里的「窗台上的海螺」或直达链接也能单独回放，播放期间暂停本地旅程。轻触字幕或按回车继续，按 Esc 跳过。回放会自动走完两句对白，不会解锁章节或奖励。
+
+## 沉钟试炼
+
+从「旅途记录」进入，或点开[沉钟试炼](https://chaoyuzhang001.github.io/skyrift-embers/#dusk)。试炼使用固定的 5 级旅者和 1320 生命值的暮钟。结束后可以立即再战。最快通关时间单独保存在本机，不计入主线奖励。退出时重新载入本机旅程，原有的战斗和限时任务遵循正常的读档规则。
+
+暮钟的招式在开始蓄力时锁定方向。离开扇形区域能避开扇斩，横向移动能躲过断潮，跃起能避开震地。生命值降至 46% 后，暮钟加快蓄力，天色随之变暗。
+
+处在受击范围内时，在命中前最后 0.28 秒按 Shift、手柄 B 或轻点风纹按钮。精准闪避会短暂放慢时间。看到「回响反击」时按光刃，反击可累积 75 点破防值，接一次星潮即可破防。破防持续 2.25 秒，期间伤害提高 65%。移动镜头会取消锁定，按 T 或点罗盘重新锁定。
 
 ## 旅程
 
@@ -87,6 +95,7 @@ node test/market.mjs
 node test/optics.mjs
 node test/portraits.mjs
 node test/memory.mjs
+node test/dusk.mjs
 node test/playthrough.mjs
 node test/flight.mjs
 node test/palace.mjs

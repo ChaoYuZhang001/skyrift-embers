@@ -910,6 +910,134 @@ function skyWings(chest,material) {
 }
 
 const clamp = n => min(1,max(0,n||0))
+function smooth(start,end,value){
+  const x=clamp((value-start)/(end-start))
+  return x*x*(3-2*x)
+}
+
+// The astral focus is dormant until combat. It uses the existing costume
+// material for its enamel and gold, plus one translucent band of star glass.
+function starPrism(root,palm,material){
+  const focus=joint(palm,'Starlight',0,-.02,0)
+  const frame=new Form(),glass=new Form()
+  frame.loft(blue,[[-.178,.016,.016],[-.141,.027,.027],[.094,.027,.027],[.147,.043,.043]],10)
+  for(const y of [-.144,-.107,.079,.11,.131]){
+    const r=y>.099?.046:.032
+    frame.loft(gold,[[y,r,r],[y+.009,r+.003,r+.003]],10)
+  }
+  frame.gem(0,-.176,0,.038)
+  for(let i=0;i<4;i++){
+    const a=i*PI/2,x=sin(a),z=cos(a)
+    frame.strand(i%2?gold:light,[
+      [x*.029,.104,z*.029,.018,.015],[x*.112,.173,z*.112,.027,.018],
+      [x*.083,.252,z*.083,.021,.012],[x*.121,.339,z*.121,.001,.001]
+    ],6,[z,0,-x])
+    frame.gem(.115*x,.179,.115*z,.024)
+    glass.strand(0x63f1ff,[
+      [x*.102,.237,z*.102,.002,.002],[x*.105,.484,z*.105,.011,.008],
+      [x*.076,.82,z*.076,.006,.006],[x*.023,1.366,z*.023,.001,.001]
+    ],4,[z,0,-x])
+  }
+  frame.mesh(focus,material,false)
+  const crystal=joint(focus,'Star glass',0,.147,0)
+  glass.loft(0x52e7ff,[[0,.028,.028],[.158,.088,.066],[.295,.073,.052],
+    [1.118,.026,.021],[1.34,.001,.001]],6)
+  glass.loft(0xeeffff,[[.016,.019,.018],[.2,.046,.038],[1.175,.009,.009],[1.369,.001,.001]],5)
+  glass.gem(0,.068,0,.064,light)
+  const glow=new T.MeshBasicMaterial({vertexColors:true,transparent:true,depthWrite:false,
+    blending:T.AdditiveBlending,toneMapped:false,side:T.DoubleSide})
+  glow.forceSinglePass=true
+  glass.mesh(crystal,glow,false)
+  const tip=joint(crystal,'Starlight tip',0,1.369,0)
+  const ribbonGeometry=new T.BufferGeometry()
+  const rows=19,columns=5
+  const vertices=new T.BufferAttribute(new Float32Array(rows*columns*3),3).setUsage(T.DynamicDrawUsage)
+  const colors=new T.BufferAttribute(new Float32Array(rows*columns*4),4).setUsage(T.DynamicDrawUsage)
+  const indices=[]
+  for(let j=0;j<rows-1;j++) for(let k=0;k<columns-1;k++){
+    const a=j*columns+k,b=a+columns
+    indices.push(a,b,a+1,b,b+1,a+1)
+  }
+  ribbonGeometry.setAttribute('position',vertices)
+  ribbonGeometry.setAttribute('color',colors)
+  ribbonGeometry.setIndex(indices)
+  ribbonGeometry.setDrawRange(0,0)
+  const tint=glow.clone()
+  tint.forceSinglePass=true
+  const trail=new T.Mesh(ribbonGeometry,tint)
+  trail.name='Afterglow'
+  trail.frustumCulled=false
+  root.add(trail)
+  const frames=Array.from({length:rows},()=>({base:V(0,0,0),end:V(0,0,0),age:0}))
+  const direction=V(0,0,0),up=V(0,1,0),a=V(0,0,0),b=V(0,0,0)
+  const worldQ=new T.Quaternion(),palmQ=new T.Quaternion(),inverse=new T.Matrix4()
+  const stops=[0,.35,.84,.952,1],alpha=[.015,.115,.39,.91,.035]
+  let count=0,previous=0,style=-1
+  return (t,dt,attack,pattern,level,directionX,directionY,power)=>{
+    focus.visible=level>.015
+    trail.visible=false
+    if(!focus.visible){
+      count=previous=0
+      return
+    }
+    focus.scale.setScalar(level)
+    crystal.scale.y=(.64+.344*power+.026*sin(t*5))*level
+    crystal.rotation.y=t*2.17+attack*4
+    const warm=pattern===3
+    glow.color.setRGB(warm?3.45:1,warm?.69:1,warm?.28:1)
+    glow.opacity=.68+.196*power+.069*sin(t*6.8)
+    // Express a world-space arc in the animated palm's local frame.
+    palm.updateWorldMatrix(true,false)
+    worldQ.setFromRotationMatrix(inverse.extractRotation(root.matrixWorld))
+    palmQ.setFromRotationMatrix(inverse.extractRotation(palm.matrixWorld)).invert()
+    inverse.copy(root.matrixWorld).invert()
+    a.setFromMatrixPosition(palm.matrixWorld).applyMatrix4(inverse)
+    const reach=level*(.147+1.369*crystal.scale.y)*1.035
+    directionY=max(directionY,-Math.asin(clamp((a.y-.125)/reach)))
+    const planar=cos(directionY)
+    direction.set(sin(directionX)*planar,sin(directionY),-cos(directionX)*planar)
+    direction.applyQuaternion(worldQ).applyQuaternion(palmQ).normalize()
+    focus.quaternion.setFromUnitVectors(up,direction)
+    focus.rotateY(.32+attack*.68)
+    if(!attack || attack<previous || style!==pattern || dt>.1) count=0
+    previous=attack
+    style=pattern
+    if(!attack) return
+    const life=warm?.165:pattern===2?.142:.112
+    if(dt>0){
+      for(let i=0;i<count;i++) frames[i].age+=dt
+      while(count && frames[count-1].age>life) count--
+      if(attack>.081 && attack<.829){
+        const sample=frames.pop()
+        frames.unshift(sample)
+        tip.updateWorldMatrix(false,false)
+        crystal.getWorldPosition(sample.base)
+        tip.getWorldPosition(sample.end)
+        sample.age=0
+        count=min(rows,count+1)
+        if(count>1 && sample.base.distanceToSquared(frames[1].base)>3.8)count=1
+      }
+    }
+    if(count<2)return
+    // Past samples stay in world space while the body moves or turns.
+    for(let i=0;i<count;i++){
+      const sample=frames[i],fade=1-sample.age/life
+      a.copy(sample.base).applyMatrix4(inverse)
+      b.copy(sample.end).applyMatrix4(inverse)
+      for(let j=0;j<columns;j++){
+        const index=i*columns+j,u=stops[j]
+        direction.lerpVectors(a,b,u)
+        vertices.setXYZ(index,direction.x,direction.y,direction.z)
+        colors.setXYZW(index,warm?1:.085+u*.31,warm?.25+u*.47:.77+u*.22,warm?.071+u*.18:1,
+          alpha[j]*fade*fade*(.32+.67*power))
+      }
+    }
+    vertices.needsUpdate=colors.needsUpdate=true
+    ribbonGeometry.setDrawRange(0,(count-1)*(columns-1)*6)
+    trail.visible=true
+  }
+}
+
 export function createHero() {
   const root = new T.Group()
   root.name = 'Traveler'
@@ -921,22 +1049,19 @@ export function createHero() {
   const material = costumeMaterial()
   const expression = sculptHead(head,material)
   sculptBody(chest,material)
-  const arms = sides.map(s => {
-    const arm = sculptArm(chest,material,s)
-    arm.magic = sigil(arm.palm)
-    return arm
-  })
+  const arms = sides.map(s => sculptArm(chest,material,s))
   const legs = sides.map(s => sculptLeg(hips,material,s))
   const cape = mantle(chest)
-  let wings
+  let wings,prism,stance=0
   let pace = 0, gait = 0, flow = 0, turn = 0, yaw = null
   function update(t,dt,state={}) {
     const speed = clamp(state.speed), attack = clamp(state.attack), skill = clamp(state.skill)
-    const hurt = sin(PI*clamp(state.hurt)), dodge = sin(PI*clamp(state.dodge))
+    const dash=clamp(state.dodge)
+    const hurt = sin(PI*clamp(state.hurt)), dodge = sin(PI*dash)
     const flight=clamp(state.flight)
     const bank=flight*T.MathUtils.clamp(Number(state.bank)||0,-1,1)
     const air = sin(PI*clamp(state.jump))*(1-flight)
-    const motion = min(.08,max(0,dt))
+    const motion = min(.08,max(0,dt||0))
     gait += (speed-gait)*(1-Math.exp(-14*motion))
     const delta = root.rotation.y-(yaw??root.rotation.y)
     yaw = root.rotation.y
@@ -945,36 +1070,50 @@ export function createHero() {
     pace = (pace + motion*(6+7.4*gait)) % tau
     const stride = gait*(1-dodge)*(1-air)*(1-flight)
     const step = sin(pace)*stride
-    const cast = pow(max(0,sin(skill*PI)),.78)
-    const hit = sin(attack*PI)
-    const backhand=state.combo===1?hit:0,finish=state.combo===2?hit:0
-    const twist=state.combo===1?-1:1
-    const lunge = hit*Math.tanh(11*(attack-.33))
-    const thrust = max(0,lunge)
+    const cast=smooth(0,.215,skill)*(1-smooth(.532,1,skill))
+    const bloom=smooth(.185,.378,skill)*(1-smooth(.51,.934,skill))
+    const hit=smooth(0,.152,attack)*(1-smooth(.613,1,attack))
+    const style=state.counter && attack?3:state.combo===2?2:state.combo===1?1:0
+    const reverse=style===1,spin=style===2,counter=style===3
+    const twist=reverse?-1:1
+    const cut=smooth(.137,.538,attack)
+    const lunge=hit*(cut*2-1)*twist
+    const thrust=smooth(.149,.312,attack)*(1-smooth(.421,.789,attack))
+    const burst=smooth(0,.152,dash)*(1-smooth(.623,1,dash))
+    const ready=(state.combat||attack||skill) && !flight
+    stance+=((ready?1:0)-stance)*(1-Math.exp(-motion*(ready?16:10)))
+    if(!motion && ready && !prism) stance=1
+    const guard=stance*(1-hit)*(1-cast)*(1-dodge)*(1-flight)
+    // Only the visual rig turns. Gameplay continues to aim down local -Z.
+    const revolution=spin?tau*(.066*smooth(0,.174,attack)+.934*smooth(.174,.825,attack)):0
+    rig.rotation.y=revolution
     const breath = sin(t*2.14+.22*sin(t*.83))
     const rest = (1-stride)*(1-cast)*(1-hit)*(1-air)*(1-dodge)*(1-flight)
     const sway = (.023*sin(.82*t)+.014*sin(.49*t))*rest
     flow += (clamp(.7*gait+.6*air+.86*dodge+.4*hit+.5*cast+flight)-flow)*(1-Math.exp(-9*motion))
     hips.position.y = .926 - .039*stride - .034*stride*cos(pace*2)
-      - .24*dodge - .045*hurt - .057*cast - .043*hit
-    hips.position.x = .012*step+sway
+      - .197*burst-.07*dodge-.045*hurt-.146*cast+.112*bloom-.045*hit-.065*thrust-.045*guard
+    hips.position.x = .012*step+sway+.087*burst+.042*lunge
+    hips.position.z = -.111*thrust-.054*bloom+.068*(cast-bloom)-.082*burst
     hips.position.y += flight*.043*sin(t*2.65-.6)
     const tilt=flight*(.36+.239*gait+.026*sin(t*1.76))
-    hips.rotation.set(-tilt-.14*finish,-.12*step+sway+.41*finish-.23*backhand,-.36*bank+.23*dodge,'ZXY')
-    chest.rotation.set(-.015-.018*breath-.23*stride-.49*dodge-.12*air+.23*hurt-.15*thrust+.068*cast,
-      step*.32+(.49+.4*finish)*lunge*twist+.025*sin(t*1.86)+turn*.13,
-      -.03*step + .1*dodge - .07*hurt+.065*hit + turn*.18*(1-flight) - sway*1.42)
-    head.rotation.set(.02+.22*stride+.25*dodge+.035*sin(t*1.6)+tilt*.72,
-      -.16*step+.11*sin(t*.79)-.35*lunge*twist+turn*.16-.18*bank,.022*breath-turn*.11+.15*bank)
+    hips.rotation.set(-tilt-.066*hit-.132*burst,-.12*step+sway+.29*lunge-.15*guard-.24*burst,
+      -.36*bank+.142*burst-.038*lunge,'ZXY')
+    chest.rotation.set(-.015-.018*breath-.23*stride-.69*burst-.12*air+.23*hurt-.21*thrust-.23*cast+.39*bloom-.063*guard,
+      step*.32+.53*lunge+.025*sin(t*1.86)+turn*.13+.17*burst-.18*guard+.221*cast-.339*bloom,
+      -.03*step+.094*dodge-.07*hurt+.118*lunge+turn*.18*(1-flight)-sway*1.42)
+    head.rotation.set(.02+.22*stride+.52*burst+.035*sin(t*1.6)+tilt*.72+.169*thrust+.143*cast-.32*bloom,
+      -.16*step+.11*sin(t*.79)-.47*lunge+turn*.16-.18*bank+.27*guard,.022*breath-turn*.11+.15*bank)
     // Drive the ankle through its contact patch, then solve both leg segments.
     // At full extension the runner leaves the ground for the flight phase.
-    const spread = .077+.12*cast+.06*dodge
+    const spread = .077+.2*cast+.087*dodge+.102*hit+.058*guard
     for (const {s,thigh,calf,foot} of legs) {
       const recovery = max(0,s*cos(pace))
       const toe = -.83*stride*recovery+.125*step*s-.56*air
       const contact = .475*step*(1+.263*cos(pace)**2)*(1-.39*max(hit,cast))
-      const reach = contact*s + s*(.047*(1-stride)+.186*hit+.088*cast+.249*air+.113*dodge)
-      const lift = .245*stride*recovery*recovery + (s>0?.24:.103)*air
+      const reach = contact*s + s*(.047*(1-stride)+.158*hit+.088*cast+.249*air+.239*burst+.074*guard)
+        -.111*thrust-.082*burst
+      const lift = .245*stride*recovery*recovery + (s>0?.24:.103)*air+(s<0?.183:.036)*burst
       const sole = .102*cos(toe)-.058*sin(toe)+.137*abs(sin(toe))
       const height = max(.22,(hips.position.y-.008-sole-lift)/cos(spread))
       const a = .425, b = .397
@@ -992,33 +1131,68 @@ export function createHero() {
         foot.rotation.x+=(-.6-foot.rotation.x)*flight
       }
     }
-    for (const {s,upper,lower,magic} of arms) {
-      const lead=s===twist
-      const punch = lead ? hit : .4*finish
-      const extend = lead ? thrust : 0
-      const spread = .163+.025*breath+stride*.075+air*.72+.41*dodge
-      upper.position.y = .434+.008*breath+.016*stride*cos(pace)*s+.015*cast
-      upper.rotation.set(-.225-.13*stride-.77*step*s-.68*dodge+.43*air+.076*s*rest
-        + (lead?1.51*lunge:-.38*lunge)+.66*finish + .48*cast + .19*hurt,
-        s*(.11+.13*stride+.18*air-.2*cast)+.43*thrust*twist, s*(spread+.2*hit+1.14*cast-.2*extend+.51*finish))
-      lower.rotation.set(.35+.75*stride-.16*step*s+.48*dodge+.49*air+.24*hurt+.83*punch-.78*extend+.54*cast,
+    for (const arm of arms) {
+      const {s,upper,lower}=arm
+      const lead=s>0
+      const spread = .163+.025*breath+stride*.075+air*.72
+      upper.position.y = .434+.008*breath+.016*stride*cos(pace)*s+.015*cast+.033*thrust
+      upper.rotation.set(-.225-.13*stride-.77*step*s+.43*air+.076*s*rest+.19*hurt+.24*guard,
+        s*(.11+.13*stride+.18*air)-.13*guard,s*(spread+.078*guard))
+      lower.rotation.set(.35+.75*stride-.16*step*s+.49*air+.24*hurt+(lead?.46:.73)*guard,
         -.12*s, -.087*s + sway)
+      if(hit){
+        if(lead){
+          const arc=counter?1.67*lunge:spin?-.13:reverse?-.18:-.79*lunge
+          upper.rotation.x+=(1.11+.28*thrust+arc-upper.rotation.x)*hit
+          upper.rotation.y+=((spin?-.66:.68*lunge)+.242-upper.rotation.y)*hit
+          upper.rotation.z+=((spin?.84:.235-.42*lunge)-upper.rotation.z)*hit
+          lower.rotation.x+=(.85-.68*thrust+.22*cut-lower.rotation.x)*hit
+          lower.rotation.y+=(-.145+.26*lunge-lower.rotation.y)*hit
+        }else{
+          upper.rotation.x+=(-.69-.29*lunge+.34*(1-thrust)-upper.rotation.x)*hit
+          upper.rotation.z+=(-.58-.23*thrust-upper.rotation.z)*hit
+          lower.rotation.x+=(1.17-.79*thrust-lower.rotation.x)*hit
+        }
+      }
+      if(cast){
+        upper.rotation.x+=(.338-upper.rotation.x)*cast+1.51*bloom
+        upper.rotation.y+=(s*.42-upper.rotation.y)*cast-s*.795*bloom
+        upper.rotation.z+=(s*.13-upper.rotation.z)*cast+s*.96*bloom
+        lower.rotation.x+=(1.572-lower.rotation.x)*cast-1.316*bloom
+        lower.rotation.z+=s*(-.36*cast+.49*bloom)
+      }
+      if(burst){
+        upper.rotation.x+=((lead?-1.09:.46)-upper.rotation.x)*burst
+        upper.rotation.z+=(s*(.415+.19*dodge)-upper.rotation.z)*burst
+        lower.rotation.x+=((lead?.113:1.19)-lower.rotation.x)*burst
+      }
       if(flight) {
-        const glide=flight*(1-max(cast,punch))
+        const glide=flight*(1-max(cast,hit))
         upper.rotation.x+=(-.54-upper.rotation.x+.052*sin(t*2.1))*glide
         upper.rotation.z+=(s*.948-upper.rotation.z-.14*bank)*glide
         lower.rotation.x+=(.136-lower.rotation.x)*glide
         lower.rotation.z+=s*.064*glide
       }
-      const power = max(cast,punch)
-      magic.visible = power>.012
-      if(magic.visible) {
+      const power = max(cast,counter?thrust:0)
+      if(power>.012 && !arm.magic)arm.magic=sigil(arm.palm)
+      const magic=arm.magic
+      if(magic)magic.visible=power>.012
+      if(magic?.visible) {
         magic.rotation.set(PI/2,t*4*s,0,'YXZ')
-        magic.scale.setScalar(power*(1+cast*.65))
+        magic.scale.setScalar(power*(.87+bloom*1.32))
         magic.material.opacity = power
       }
     }
-    material.emissive.setRGB(hurt*.44+cast*.034,cast*.135,cast*.17)
+    const level=max(stance,hit)*(1-flight)*(1-cast*.91)
+    if(level>.015 && !prism)prism=starPrism(root,arms[1].palm,material)
+    if(prism){
+      const sweep=spin?1.835:counter?.455*lunge:-1.61*lunge
+      const elevation=counter?1.09*lunge:reverse?.173*lunge:spin?.095:-.712*lunge
+      const azimuth=.79*(1-hit)+hit*sweep+.78*burst-revolution
+      const pitch=(.407+.041*breath)*(1-hit)+elevation*hit+.15*burst
+      prism(t,dt,attack,style,level,azimuth,pitch,thrust)
+    }
+    material.emissive.setRGB(hurt*.44+cast*.034+(counter?.174*thrust:0),cast*.135,cast*.17)
     expression(t,max(hit,cast),hurt,flow)
     cape(t,flow*(1-.47*flight),lunge+.58*turn+.33*bank,tilt)
     if(flight && !wings) wings=skyWings(chest,material)

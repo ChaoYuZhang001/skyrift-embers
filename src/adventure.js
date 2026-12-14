@@ -1,4 +1,6 @@
 import * as T from 'three'
+import {dressDusk} from './dusk.js'
+import {clockwork,createPattern,inside,measure} from './pattern.js'
 import {createTraveler} from './travelers.js'
 
 const TAU = Math.PI * 2
@@ -221,6 +223,9 @@ function effects(scene, geo) {
   }
   return {
     update, shadow, telegraph, rune,
+    clear(){
+      for(const slots of pools.values())for(const {obj} of slots)obj.visible=false
+    },
     burst: (p, y, r, color) => add(geo.gem, p, y, r, color, .57),
     pulse: (p, r, color, life=.51) => add(annulus, p, .09, r, color, life),
     cut: (p, yaw, step, r) => add(arc, p, 1, r, step===2 ? frost : amber, .25, yaw-.48, step===2 ? 0 : step===1 ? .24 : -.24)
@@ -230,6 +235,9 @@ function effects(scene, geo) {
 export function createAdventure(scene, callbacks = {}, save) {
   const { sound=()=>{}, toast=()=>{}, story=()=>{}, save:write=()=>{}, respawn=()=>{} } = callbacks
   const saved = save || {}
+  const duel=!!callbacks.duel
+  const field=createPattern(scene)
+  const arena={sound,field,duel,harm:damagePlayer}
   const art = sculptures()
   const fx = effects(scene, art.unit)
   const state = {
@@ -237,6 +245,7 @@ export function createAdventure(scene, callbacks = {}, save) {
     upgrades: { power: 0, vitality: 0, haste: 0 }, maxHp: 0, hp: 0,
     chapter: integer(saved.chapter, 5), runs: integer(saved.runs, 999999), fragments: 0,
     interact: '', objective: '', target: null, questTitle: '', enemy: null,
+    riposte:0,counter:false,parries:0,breaks:0,verdict:'',damage:0,cast:null,
     attack: 0, skill: 0, hurt: 0, skillCooldown: 0, markers: [],
     raceTime: 0, raceBest: integer(saved.raceBest, 60000), wave: 0, event: ''
   }
@@ -296,7 +305,7 @@ export function createAdventure(scene, callbacks = {}, save) {
   goldRing.rotation.x = 0
   note.add(goldRing, art.shard.clone(), fx.rune(amber, 1.9))
   scene.add(note)
-  const foes = Array.from({length: 4}, () => {
+  const foes = Array.from({length:4}, () => {
     const root = new T.Group(), body = new T.Group(), head = art.guardian.clone()
     const wings = [art.wing.clone(), art.wing.clone()]
     const halo = art.crown.clone()
@@ -318,6 +327,10 @@ export function createAdventure(scene, callbacks = {}, save) {
   })
   const active = f => f.hp > 0
   const reset = () => {
+    field.clear()
+    state.riposte=0
+    state.counter=false
+    state.cast=null
     for (const f of foes) {
       f.hp = 0
       f.root.visible = f.telegraph.root.visible = false
@@ -332,10 +345,11 @@ export function createAdventure(scene, callbacks = {}, save) {
     state.wave = wave
     const center = shrines[index], count = index === 2 ? [0,3,1][wave] : index+2
     for (let i = 0; i < count; i++) {
-      const f = foes[i], a = i * TAU / count + Math.PI/5
-      const boss = f.boss = index===2 && wave===2
+      const boss = index===2 && wave===2
+      const f = foes[boss?foes.length-1:i], a = i * TAU / count + Math.PI/5
+      f.boss=boss
       const size = boss ? 2.26 : index===1 ? 1.16 : 1
-      f.maxHp = f.hp = boss ? 480 + Math.min(20,state.runs)*100 :
+      f.maxHp = f.hp = boss ? (duel?1320:540 + Math.min(20,state.runs)*100) :
         [84, 117, 141][index] + (index===2 ? Math.min(state.runs,20)*20 : 0)
       f.name = boss ? '失声者 · 暮钟' : ['风蚀灵', '镜潮灵', '沉钟守卫'][index]
       f.root.visible = true
@@ -348,6 +362,15 @@ export function createAdventure(scene, callbacks = {}, save) {
       f.stagger = f.cast = f.phase = 0
       f.offset = i*2.14
       f.body.position.y = size*1.18
+      if(boss){
+        f.origin??=new T.Vector3()
+        f.move=''
+        f.evade=f.breakTime=f.guard=f.flare=0
+        f.root.rotation.y=Math.PI
+        f.pose??=dressDusk(f)
+        f.pose(0,0,measure(f))
+        f.timer=duel?1.25:1
+      }
     }
     if (index===2) altars[2].visible = false
     dirty = true
@@ -400,11 +423,24 @@ export function createAdventure(scene, callbacks = {}, save) {
     tell({title,lines,x:p.x,z:p.z})
   }
   function cleared() {
+    if(duel){
+      state.verdict='victory'
+      reset()
+      const f=foes.at(-1)
+      f.root.visible=true
+      f.body.rotation.set(0,0,0)
+      f.body.position.y=2.8
+      f.head.material.emissive.setHex(0x330c10)
+      fx.clear()
+      story({title:'失声者 · 暮钟',finale:true,lines:['「原来，海风一直都在。」'],x:f.pos.x,z:f.pos.z})
+      sound('liberate')
+      return
+    }
     if (area===2 && state.wave===1) {
       begin(2,2)
       state.skillCooldown = 0
       state.hp = state.maxHp
-      tale(foes[0].pos, '失声者 · 暮钟', '地底传来一声闷响。沉睡百年的守钟人，睁开了眼睛。', '「孩子，你怎么还在等我？」')
+      tale(foes.at(-1).pos, '失声者 · 暮钟', '地底传来一声闷响。沉睡百年的守钟人，睁开了眼睛。', '「孩子，你怎么还在等我？」')
       return
     }
     const index = area, p = shrines[index]
@@ -440,9 +476,10 @@ export function createAdventure(scene, callbacks = {}, save) {
   }
   function impact(player, skill) {
     const p = player.position, nearest = closest(p)
-    const range = skill ? 9.6 : combo===2 ? 4.9 : 4.2
+    const counter=!skill&&state.counter
+    const range = counter?11.5:skill ? 9.6 : combo===2 ? 4.9 : 4.2
     const power = (1+state.upgrades.power*.18)*(1+(state.level-1)*.052)*(state.blessed?1.1:1)
-    const damage = Math.round((skill ? 73 : [22,27,41][combo])*power)
+    const damage = Math.round((counter?126:skill ? 73 : [22,27,41][combo])*power)
     if (nearest && distance(p, nearest.pos) < range+1) {
       player.rotation.y = Math.atan2(p.x-nearest.pos.x, p.z-nearest.pos.z)
     }
@@ -450,6 +487,10 @@ export function createAdventure(scene, callbacks = {}, save) {
       fx.pulse(p, range, frost, .59)
       fx.pulse(p, range*.73, amber)
       fx.burst(p, .31, 3.76, frost)
+    } else if(counter){
+      fx.pulse(p,5.8,frost,.38)
+      fx.cut(p,player.rotation.y,2,5.2)
+      if(nearest)fx.burst(nearest.pos,2,3.39,amber)
     } else fx.cut(p, player.rotation.y, combo, range)
     let touched = false, slayed = false
     for (const f of foes) {
@@ -459,7 +500,24 @@ export function createAdventure(scene, callbacks = {}, save) {
       const dot = (p.x-f.pos.x)*Math.sin(player.rotation.y) + (p.z-f.pos.z)*Math.cos(player.rotation.y)
       if (!skill && combo!==2 && dot < -.26*d) continue
       touched = true
-      f.hp = Math.max(0, f.hp - damage)
+      let amount=damage
+      if(f.boss){
+        if(f.breakTime>0)amount=Math.round(damage*1.65)
+        else{
+          f.guard+=counter?75:skill?26:combo===2?22:9
+          if(f.guard>=100){
+            f.guard=f.cast=f.flare=0
+            f.breakTime=2.25
+            f.timer=.68
+            state.breaks++
+            field.clear()
+            fx.burst(f.pos,2.65,3.4,frost)
+            sound('shatter')
+          }
+        }
+      }
+      state.damage+=Math.min(f.hp,amount)
+      f.hp = Math.max(0, f.hp - amount)
       f.stagger = skill ? .36 : .14
       if (skill && !f.boss) {
         f.cast = 0
@@ -470,15 +528,25 @@ export function createAdventure(scene, callbacks = {}, save) {
       if (!f.hp) {
         slayed = true
         f.root.visible = f.telegraph.root.visible = false
-        gain(f.boss ? 177 : 28 + 8*area)
+        if(!duel)gain(f.boss ? 177 : 28 + 8*area)
       }
     }
-    if (slayed || touched) sound(slayed ? 'kill' : 'hit')
+    if (slayed || touched) sound(slayed ? 'kill' : counter?'reversal':'hit')
     if (slayed && !foes.some(active)) cleared()
   }
-  function damagePlayer(p, dmg) {
+  function damagePlayer(p, dmg, precise=false) {
+    if(precise){
+      state.parries++
+      state.riposte=1.56
+      state.skillCooldown=Math.max(0,state.skillCooldown-(state.resonant?3:1.5))
+      invulnerable=.37
+      fx.burst(p,1.1,1.95,frost)
+      fx.pulse(p,3.3,amber,.46)
+      sound('perfect')
+      return
+    }
     if (invulnerable > 0 || dodgeTime > 0) {
-      if (dodgeTime > 0 && invulnerable <= 0) {
+      if (dodgeTime > 0 && invulnerable <= 0 && !state.enemy?.boss) {
         state.skillCooldown = Math.max(0, state.skillCooldown-(state.resonant?3:1.5))
         fx.burst(p, 1, 1.28, frost)
         toast(state.resonant?'回风 · 冷却缩短 3 秒':'完美闪避 · 冷却缩短 1.5 秒')
@@ -493,6 +561,11 @@ export function createAdventure(scene, callbacks = {}, save) {
     sound('hurt')
     fx.burst(p, .96, .97, warning)
     if (state.hp) return
+    if(duel){
+      state.verdict='defeat'
+      reset()
+      return
+    }
     reset()
     altars[2].visible = true
     state.hp = state.maxHp
@@ -518,25 +591,32 @@ export function createAdventure(scene, callbacks = {}, save) {
     f.wings[1].rotation.y = -f.wings[0].rotation.y
     f.halo.rotation.z += dt*(enraged ? 1.4 : .49)
     f.head.material.emissive.setHex(f.stagger ? 0xffb061 : windsUp ? 0x641237 : enraged ? 0x491338 : 0x0c0215)
+    if(f.boss){
+      clockwork(f,dt,t,p,arena)
+      if(!active(f))return
+      state.cast=measure(f)
+      f.pose(t,dt,state.cast)
+      return
+    }
     if (windsUp) {
       f.cast -= dt
       f.telegraph.inner.scale.setScalar(Math.max(.001,1-f.cast/f.duration))
       if (f.cast <= 0) {
         const aim = f.telegraph.root.position
         f.telegraph.root.visible = false
-        f.timer = f.boss ? (enraged ? .64 : .96) : 1.52
+        f.timer = 1.52
         fx.pulse(aim, f.radius, warning, .31)
         fx.burst(aim, .12, f.radius*.72, warning)
-        if (distance(aim,p) < f.radius) damagePlayer(p, f.boss ? 25+Math.min(25,state.runs*2) : 11+area*2)
+        if (distance(aim,p) < f.radius) damagePlayer(p,11+area*2)
       }
       return
     }
     f.root.rotation.y = a
-    if (f.stagger && !f.boss) return
-    const ranged = f.boss ? f.phase%2===1 : area===1 && f.offset!==0
-    const engage = ranged ? 12 : f.boss ? 4.4 : 2.68
+    if (f.stagger) return
+    const ranged = area===1 && f.offset!==0
+    const engage = ranged ? 12 : 2.68
     if (dist > engage-.62) {
-      const speed = dt*(f.boss ? (enraged ? 5 : 3.63) : 2.94+area*.38)
+      const speed = dt*(2.94+area*.38)
       f.pos.x += Math.sin(a)*speed
       f.pos.z += Math.cos(a)*speed
     }
@@ -550,8 +630,8 @@ export function createAdventure(scene, callbacks = {}, save) {
     f.timer -= dt
     if (f.timer <= 0 && dist <= engage) {
       f.phase++
-      f.radius = f.boss ? ranged ? 3.85 : 5.46 : ranged ? 2.24 : 3.06
-      f.cast = f.duration = enraged ? .82 : f.boss ? 1.14 : .96
+      f.radius = ranged ? 2.24 : 3.06
+      f.cast = f.duration = .96
       const center = ranged ? p : f.pos
       f.telegraph.root.position.set(center.x,0,center.z)
       f.telegraph.root.scale.set(f.radius,1,f.radius)
@@ -566,13 +646,19 @@ export function createAdventure(scene, callbacks = {}, save) {
     comboTime = Math.max(0,comboTime-dt)
     queue = Math.max(0,queue-dt)
     state.skillCooldown = Math.max(0,state.skillCooldown-dt)
+    state.riposte=Math.max(0,state.riposte-dt)
     if (actions.dodge && !dodgeTime) {
+      const foe=foes.at(-1)
+      if(active(foe)&&foe.boss&&foe.cast&&foe.cast<=.28&&inside(foe.move,foe.origin,foe.angle,actions.from||p)){
+        foe.evade=t
+      }
       dodgeTime = .45
       fx.pulse(p, 1.37, frost, .31)
       sound('dodge')
     }
     if (actions.attack) queue = .24
     if (actions.skill && !state.skillCooldown) {
+      state.counter=false
       state.skill = .001
       state.attack = queue = 0
       attackPending = false
@@ -582,6 +668,11 @@ export function createAdventure(scene, callbacks = {}, save) {
     } else if (queue && !state.attack && !state.skill) {
       queue = 0
       combo = comboTime ? (combo+1)%3 : 0
+      state.counter=state.riposte>0
+      if(state.counter){
+        state.riposte=0
+        combo=2
+      }
       state.combo = combo
       comboTime = 1.14
       attackDuration = combo===2 ? .57 : .39
@@ -596,7 +687,7 @@ export function createAdventure(scene, callbacks = {}, save) {
         attackPending = false
         impact(player,false)
       }
-      if (state.attack >= 1) state.attack = 0
+      if (state.attack >= 1){state.attack = 0;state.counter=false}
     }
     if (state.skill) {
       state.skill += dt/.82
@@ -608,13 +699,14 @@ export function createAdventure(scene, callbacks = {}, save) {
     }
     if (area >= 0 && distance(p, shrines[area]) > (area===2 ? 30 : 26)) {
       reset()
+      if(duel){state.verdict='withdraw';return}
       altars[2].visible = true
       toast('已离开战场 · 触碰祭坛可重启挑战')
       dirty = true
     }
     for (const f of foes) if (active(f)) foeTick(f,p,dt,t)
     quiet += dt
-    if (area < 0 && quiet > 3) state.hp = Math.min(state.maxHp,state.hp+dt*9)
+    if (!duel && area < 0 && quiet > 3) state.hp = Math.min(state.maxHp,state.hp+dt*9)
   }
 
   function race(p, dt, t) {
@@ -750,14 +842,18 @@ export function createAdventure(scene, callbacks = {}, save) {
   }
   function act(cut,t,dt,player) {
     for (const npc of npcs) npc.animate(cut,t,dt,player)
+    const f=foes.at(-1)
+    if(cut?.finale)f.pose(t,dt,{impact:Math.exp(-4*(t-cut.start))})
+    else if(cut&&f.boss&&active(f))f.pose(t,dt,measure(f))
   }
   function update(dt,t,player,actions={}) {
+    if(state.verdict)return
     const p = player.position
     dt = clamp(dt,0,.1)
     combat(player,actions,dt,t)
     race(p,dt,t)
     const focus = guide(p)
-    if (actions.interact && focus) {
+    if (!duel && actions.interact && focus) {
       interact(focus)
       guide(p)
     }
@@ -775,11 +871,22 @@ export function createAdventure(scene, callbacks = {}, save) {
   }
   guide({x:0,z:22})
   function clearCombat() {
+    state.riposte=0;state.counter=false
     state.hurt = state.skill = state.attack = state.skillCooldown = 0
     state.enemy = null
     invulnerable = comboTime = queue = dodgeTime = 0
     combo = -1
     attackPending = magicPending = false
   }
-  return { update, serialize, state, upgrade, act, gain, clearCombat, createEffects: room => effects(room,art.unit) }
+  function restartDuel(player){
+    if(!duel||!state.verdict)return
+    clearCombat()
+    fx.clear()
+    state.verdict=''
+    state.hp=state.maxHp
+    state.damage=state.parries=state.breaks=state.combo=0
+    begin(2,2)
+    guide(player.position)
+  }
+  return { update, serialize, state, upgrade, act, gain, clearCombat, restartDuel, createEffects: room => effects(room,art.unit) }
 }

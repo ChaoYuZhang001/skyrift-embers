@@ -30,7 +30,7 @@ import {createLanterns} from './lanterns.js'
 performance.mark('game-start')
 
 const $=id=>document.getElementById(id)
-const icons={tune:BellRing,again:RotateCcw,flight:Feather,north:ChevronDown,sun:Sun,moon:Moon,star:Star,orrery:Orbit,atlas:MapIcon,talents:Orbit,party:Users,journal:BookOpen,audio:Volume2,menu:Settings,settings:Settings,
+const icons={duelResult:BellRing,tune:BellRing,again:RotateCcw,flight:Feather,north:ChevronDown,sun:Sun,moon:Moon,star:Star,orrery:Orbit,atlas:MapIcon,talents:Orbit,party:Users,journal:BookOpen,audio:Volume2,menu:Settings,settings:Settings,
   skill:Sparkles,attack:WandSparkles,jump:ChevronsUp,dodge:Wind,interact:MessageCircle,skip:SkipForward,next:ChevronDown,
   close:X,screen:Maximize,back:Home,transfer:ArrowLeftRight,copy:Copy,restore:Download,trace:Compass}
 function showText(el,s){if(el.textContent!==s)el.textContent=s}
@@ -50,7 +50,15 @@ const {sin,cos,min,max,hypot,atan2,PI,abs}=Math
 const clamp=(v,l,h)=>max(l,min(v,h))
 const turn=(a,b,k)=>a+atan2(sin(b-a),cos(b-a))*k
 const canvas=$('world')
-const saved=get(),data=valid(saved)?saved:null
+const duel=location.hash==='#dusk'
+const saved=get(),data=duel?{x:0,z:103,yaw:Math.PI,face:Math.PI,
+ a:{chapter:3,area:2,wave:2,level:5,upgrades:{power:1,vitality:2,haste:1}}}:valid(saved)?saved:null
+if(duel){
+ $('ui').classList.add('duel')
+ $('clock').hidden=$('exitDuel').hidden=$('duelLock').hidden=false
+ $('transfer').hidden=true
+ $('back').lastChild.textContent='退出试炼'
+}
 const options=Object.assign({quality:'auto',sound:true,sensitivity:1,period:'auto'},get('skyrift.options'))
 const sound=createSound(),narration=createNarration()
 function audio(){
@@ -155,7 +163,7 @@ function beginSong(){
 function playNote(i){
  if(cut?.song)i<3?chimeScene.press(i):chimeScene.replay()
 }
-let route=[],lock=false
+let route=[],lock=duel
 const p=player.position
 p.set(data?.x??0,0,data?.z??22)
 player.rotation.y=data?.face??0
@@ -163,7 +171,8 @@ let yaw=data?.yaw??0,pitch=.314,zoom=5.82,shake=0,fall=0,dodge=0,rollAngle=0
 let elapsed=0,panel='',cut=null,loaded=false,freezeSave=false,lastStep=0,autoYaw=null
 const keys=new Set(),pulses=new Set(),held=new Set(),stick={x:0,y:0,id:null}
 let drag=null,speed=0,travel=0,anim={}
-let cameraCombat=0,impact=0,hitPause=0,input
+let eclipse=0,raging=false
+let cameraCombat=duel?1:0,impact=0,hitPause=0,input,slowTime=0,trialTime=0
 const pad=createPad({menu,trace,next,depart,note:playNote,action:id=>pulses.add(id),unlock:()=>sound.unlock()})
 let cinema,landscape,hall,current
 let wind=data?.wind??0
@@ -177,7 +186,7 @@ const dial=createOrrery($('orrery'),play,(o,memory)=>{
 })
 function snapshot(){return {v:1,x:p.x,z:p.z,yaw,face:player.rotation.y,a:game.serialize(),chimes,wind,vault:((hall?.flags??data?.vault??0)&23)|(indoors?8:0),lit:lanterns.lit,stars:fly.stars,air:fly.flying?max(1,p.y):0}}
 function save(){
- if(loaded&&!freezeSave&&!cut?.replay&&!set(snapshot()))toast('浏览器未能保存，请使用进度码')
+ if(!duel&&loaded&&!freezeSave&&!cut?.replay&&!set(snapshot()))toast('浏览器未能保存，请使用进度码')
 }
 function respawn(){
  if(current?.active)finishCurrent()
@@ -187,6 +196,10 @@ function respawn(){
  fly.reset();p.set(0,0,22);yaw=0;autoYaw=null;player.rotation.y=0;fall=dodge=speed=0;pitch=.314
 }
 function play(name){
+ if(name==='perfect'){slowTime=.48;hitPause=.07;impact=.76}
+ if(name==='shatter'){shake=.18;hitPause=.11;impact=.78}
+ if(name==='reversal'){shake=.12;hitPause=.08;impact=1}
+ if(name==='crash')shake=.085
  if(name==='hurt')shake=.22
  if(name==='hit'||name==='kill'){
    impact=name==='kill'?1:.58
@@ -238,8 +251,10 @@ function next(skip=false){
    if(!cut.temple&&!cut.song)cinema.end()
    camera.fov=camera.aspect<1?70:63
    camera.updateProjectionMatrix()
+   const finale=cut.finale
    if(!cut.replay)save()
    cut=null;$('story').hidden=true;$('ui').hidden=false
+   if(finale)tally()
    if(deferred){toast(deferred);deferred=''}
  }else{
    cut.focus=storyTime()
@@ -248,7 +263,7 @@ function next(skip=false){
 }
 $('skip').onclick=()=>next(true);$('dialogue').onclick=()=>next()
 $('story').onclick=e=>{if(e.target===$('story'))next()}
-const game=createAdventure(scene,{sound:play,toast,save,respawn,story},data?.a),s=game.state
+const game=createAdventure(scene,{duel,sound:play,toast,save,respawn,story},data?.a),s=game.state
 const lanterns=createLanterns(scene,data?.lit,toast,play)
 const sanctuaries=createSanctuaries(scene),south=createSouth(scene)
 const party=createParty(scene,$('party'),toast)
@@ -300,7 +315,7 @@ for(const program of renderer.info.programs)program.getUniforms()
 performance.mark('programs-ready')
 renderer.setRenderTarget(null)
 performance.mark('systems-ready')
-const menus={orrery:'星盘',atlas:'浮光王域',talents:'旅者天赋',journal:'旅途记录',party:'同行',settings:'设置',incoming:'接续旅程'}
+const menus={duelResult:'沉钟试炼',orrery:'星盘',atlas:'浮光王域',talents:'旅者天赋',journal:'旅途记录',party:'同行',settings:'设置',incoming:'接续旅程'}
 function talents(){
  showText($('stat'),'等级 '+s.level+'　·　经验 '+s.xp+' / '+s.nextXp+'　·　天赋点 '+s.points)
  $('traits').replaceChildren()
@@ -314,6 +329,9 @@ function talents(){
 }
 function menu(id=''){
  if(cut)return
+ if(duel&&s.verdict&&id!=='duelResult')id='duelResult'
+ if(duel&&id&&id!=='duelResult'&&id!=='settings')return
+ if(panel===id&&id==='duelResult')return
  if(panel===id)id=''
  clearKeys();panel=id
  $('overlay').hidden=!id;$('ui').hidden=!!id
@@ -366,7 +384,7 @@ function menu(id=''){
  }
 }
 for(const b of document.querySelectorAll('[data-panel]'))b.onclick=()=>menu(b.dataset.panel)
-$('close').onclick=()=>menu()
+$('close').onclick=()=>panel==='duelResult'?exitDuel():menu()
 $('large').onclick=e=>{
  if(indoors)return
  const target=selectDestination($('large'),e)
@@ -447,7 +465,38 @@ $('screen').onclick=async()=>{
  try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}
  catch{toast('此浏览器暂不支持全屏')}
 }
-$('back').onclick=()=>{respawn();menu();toast('已返回晨曦城')}
+function exitDuel(){
+ history.replaceState(null,'',location.pathname+location.search)
+ location.reload()
+}
+$('exitDuel').onclick=$('returnDuel').onclick=exitDuel
+function retry(){
+ if(!duel||panel!=='duelResult')return
+ p.set(0,0,103)
+ player.rotation.y=yaw=PI
+ pitch=.314;zoom=5.82;lock=true
+ cameraCombat=1
+ raging=false;eclipse=0
+ trialTime=impact=hitPause=shake=slowTime=fall=speed=dodge=0
+ autoYaw=null;anim={};route=[]
+ game.restartDuel(player)
+ menu()
+ hud()
+}
+$('againDuel').onclick=retry
+$('enterDuel').onclick=()=>{location.hash='dusk'}
+function tally(){
+ const won=s.verdict==='victory'
+ const best=get('skyrift.duel')
+ const record=won&&(!best||trialTime<best)
+ if(record)set(trialTime,'skyrift.duel')
+ $('verdict').textContent=won?'暮钟重鸣':s.verdict==='withdraw'?'离开战场':'余音渐息'
+ const total=trialTime.toFixed(2)+' 秒'
+ $('score').textContent='用时 '+total+'　·　伤害 '+s.damage+'\n精准闪避 '+s.parries+'　·　破防 '+s.breaks+
+   (record?'\n新纪录':best?'\n最快 '+Number(best).toFixed(2)+' 秒':'')
+ menu('duelResult')
+}
+$('back').onclick=()=>{if(duel)return exitDuel();respawn();menu();toast('已返回晨曦城')}
 const chapters=['未响的钟','风的名字','镜中的海','深处的回声','给弥拉的信','余音']
 const summary=a=>'Lv. '+a.level+' · '+chapters[a.chapter]
 let outgoing='',pending=null
@@ -487,6 +536,8 @@ $('acceptSave').onclick=()=>{
 }
 $('declineSave').onclick=()=>menu()
 function readLink(){
+ if(duel){if(location.hash!=='#dusk')location.reload();return}
+ if(location.hash==='#dusk'){save();location.reload();return}
  if(location.hash==='#memory'){
    history.replaceState(null,'',location.pathname+location.search)
    replay()
@@ -520,6 +571,7 @@ function readLink(){
 }
 addEventListener('hashchange',readLink)
 function depart(target){
+ if(duel)return
  if(current?.active){finishCurrent();if(!target)return}
  if(indoors)return
  trackingApples=trackingHall=false
@@ -541,6 +593,7 @@ function trace(){
  if(s.enemy){
    lock=!lock
    autoYaw=null
+   hud()
    return
  }
  if(route.length){route=[];autoYaw=null;return}
@@ -550,10 +603,15 @@ function trace(){
    if(!route.length)toast('暂时无法到达，请移至道路后重试')
  }
 }
-$('trace').onclick=trace
+$('duelLock').onclick=$('trace').onclick=trace
 const hot={KeyM:'atlas',KeyC:'talents',KeyP:'party',KeyJ:'journal',Escape:'settings'}
 const act={KeyV:'flight',KeyF:'interact',KeyE:'interact',KeyQ:'skill',KeyK:'attack',Space:'jump',ShiftLeft:'dodge',ShiftRight:'dodge'}
 addEventListener('keydown',e=>{
+ if(duel&&s.verdict&&!cut){
+   if(!e.repeat&&e.code==='Escape')exitDuel()
+   else if(!e.repeat&&e.code==='Enter')retry()
+   return
+ }
  if(e.code==='Escape'){if(!e.repeat){if(cut)next(true);else menu(panel?'':'settings')}return}
  if(e.ctrlKey||e.metaKey||e.altKey||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return
  sound.unlock()
@@ -579,6 +637,7 @@ document.addEventListener('visibilitychange',()=>{
  if(document.hidden){clearKeys();save()}
  sound.suspend(document.hidden)
  if(document.hidden)narration.stop()
+ if(document.hidden&&duel&&!panel&&!cut)menu('settings')
 })
 for(const button of document.querySelectorAll('[data-action]')){
  const name=button.dataset.action
@@ -705,7 +764,8 @@ function simulate(dt){
  speed+=(desired-speed)*(1-Math.exp(-dt*18))
  let actions={attack:!!(input.attack||held.has('attack')||down('KeyK')||pulses.has('attack')),skill:pulses.has('skill'),dodge:false,interact:pulses.has('interact')}
  if(pulses.has('dodge')&&!dodge&&!fall){
-   dodge=.001;rollAngle=desired>.1?travel:player.rotation.y;actions.dodge=true
+   actions.from={x:p.x,y:p.y,z:p.z}
+   dodge=.001;rollAngle=desired>.1?travel:s.enemy?.boss&&!indoors?yaw+PI/2:player.rotation.y;actions.dodge=true
  }
  if(pulses.has('jump')&&!fall&&!dodge){fall=.001;play('jump')}
  pulses.clear()
@@ -716,6 +776,13 @@ function simulate(dt){
    player.rotation.y=turn(player.rotation.y,rollAngle,1-Math.exp(-dt*28))
    dodge=end<1?end:0
  }else{
+   if(!indoors&&s.enemy?.boss&&desired<.1&&actions.attack){
+     const dx=s.enemy.x-p.x,dz=s.enemy.z-p.z,r=hypot(dx,dz)
+     if(r>3.23&&r<(s.riposte||s.counter?12:6)){
+       const v=min(r-3.23,dt*(s.riposte||s.counter?23:5.8))/r
+       walk(dx*v,dz*v)
+     }
+   }
    let distance=speed*dt*(s.attack||s.skill?4.6:8.2)
    if(speed>.01){
      walk(-sin(travel)*distance,-cos(travel)*distance)
@@ -728,7 +795,7 @@ function simulate(dt){
  if(indoors){
    hall.update(dt,elapsed,player,actions)
    s.blessed=!!(hall.flags&16)
-   anim={speed,attack:s.attack,combo:s.combo,skill:s.skill,hurt:s.hurt,jump:fall,dodge}
+   anim={speed,attack:s.attack,combo:s.combo,skill:s.skill,hurt:s.hurt,jump:fall,dodge,combat:!!s.enemy}
    return
  }
  if(actions.interact&&!fly.height&&!s.enemy&&!s.raceTime&&chimes<3){
@@ -751,7 +818,8 @@ function simulate(dt){
    actions.interact=false;route=[];autoYaw=null;save()
  }
  game.update(dt,elapsed,player,actions)
- anim={speed,attack:s.attack,combo:s.combo,skill:s.skill,hurt:s.hurt,jump:fall,dodge,...fly.animate(dt)}
+ anim={speed,attack:s.attack,combo:s.combo,skill:s.skill,hurt:s.hurt,jump:fall,dodge,combat:!!s.enemy,counter:s.counter,...fly.animate(dt)}
+ if(duel&&s.verdict&&!cut)tally()
 }
 const pivot=new T.Vector3(),pos=new T.Vector3(),look=new T.Vector3(),aim=new T.Vector3()
 function cameraFrame(dt){
@@ -782,8 +850,15 @@ function cameraFrame(dt){
      if(Math.abs(side)<o.r+.2)length=min(length,max(1.52,(d-Math.sqrt((o.r+.2)**2-side**2)-.25)/cos(ang)))
    }
    pos.set(p.x+length*sin(yaw)*cos(ang),pivot.y+length*sin(ang),p.z+length*cos(yaw)*cos(ang))
-   let targetPitch=ang-.277+.137*cameraCombat+g*.087+min(.4,max(0,1.24/length-.225))
+   const vsDusk=!indoors&&s.enemy?.boss
+   let targetPitch=ang-.277+(vsDusk?.076:.137)*cameraCombat+g*.087+min(.4,max(0,1.24/length-.225))
    look.set(pos.x-sin(yaw)*cos(targetPitch)*10,pos.y-sin(targetPitch)*10,pos.z-cos(yaw)*cos(targetPitch)*10)
+   if(vsDusk&&lock){
+     const offset=min(1,camera.aspect*.85)*1.23*cameraCombat
+     pos.x+=cos(yaw)*offset
+     pos.z-=sin(yaw)*offset
+     look.y+=clamp((gap(p,s.enemy)-3)*.066,0,.47)
+   }
  }
  camera.position.copy(pos)
  if(!cut){camera.position.x+=shake*sin(elapsed*91);camera.position.y+=shake*.7*cos(elapsed*74)}
@@ -838,7 +913,7 @@ function aerialControls(){
 const action=$('action'),marker=$('marker'),enemy=$('enemy'),skill=document.querySelector('[data-action=skill] span')
 function hud(){
  aerialControls()
- const hint=current?.active?'退出追逐  T':fly.goal?'停止飞行导航':fly.flying||fly.height?'追踪星图':'追踪目标  T'
+ const hint=s.enemy?(lock?'解除锁定':'锁定敌人'):current?.active?'退出追逐  T':fly.goal?'停止飞行导航':fly.flying||fly.height?'追踪星图':'追踪目标  T'
  if($('trace').title!==hint){$('trace').title=hint;$('trace').setAttribute('aria-label',hint)}
  $('trace').classList.toggle('tracking',route.length>0||lock||!!fly.goal)
  showText($('area'),indoors?'烬光圣堂':summit(p.x,p.z)?.name||(fly.flying?'云上航道':names[zone(p.x,p.z)]))
@@ -850,7 +925,26 @@ function hud(){
  showText($('quest'),s.questTitle);showText($('objective'),s.objective)
  showText(skill,!fly.flying&&s.skillCooldown>0?s.skillCooldown.toFixed(1):'')
  action.hidden=!s.interact;showText(action.querySelector('span'),s.interact)
+ const boss=!!s.enemy?.boss&&!indoors
+ const cast=s.cast
+ if(duel){
+   showText($('clock'),trialTime.toFixed(1)+' s')
+   $('duelLock').classList.toggle('tracking',lock)
+   $('duelLock').title=hint
+   $('duelLock').setAttribute('aria-label',hint)
+ }
+ $('ui').classList.toggle('duskFight',boss)
+ $('ui').classList.toggle('perfect',boss&&s.riposte>0)
+ $('ui').classList.toggle('danger',boss&&cast?.timeLeft>0&&cast.timeLeft<=.30)
+ $('ui').classList.toggle('leap',boss&&cast?.move==='nova'&&cast.timeLeft<.62)
+ $('ui').classList.toggle('broken',boss&&cast?.breakTime>0)
  enemy.hidden=!s.enemy
+ enemy.classList.toggle('dusk',boss)
+ enemy.classList.toggle('rage',boss&&!!cast?.rage)
+ $('guard').parentElement.hidden=!boss
+ $('guard').style.width=(cast?.breakTime?100:(cast?.guard??0))+'%'
+ const cue=boss&&cast?(s.riposte?'回响反击':cast.breakTime?'破防　'+cast.breakTime.toFixed(1):cast.warning?cast.warning+'　'+cast.timeLeft.toFixed(1):cast.rage?'暮色狂潮':''):''
+ showText($('callout'),cue)
  if(s.enemy){
   showText(enemy.firstChild,s.enemy.name);enemy.querySelector('i').style.width=s.enemy.hp/s.enemy.maxHp*100+'%'
  }
@@ -874,21 +968,25 @@ function frame(now){
  let delta=max(0,(now-last)/1000),dt=min(.1,delta)
  last=now
  input=pad.poll(cut?.song?'song':cut?'story':panel,indoors,now)
+ if(!panel&&!cut){
+   if(duel&&loaded&&!document.hidden)trialTime+=delta
+   if(slowTime>0){slowTime=max(0,slowTime-dt);dt*=.34}
+ }
  if(!panel&&hitPause>0&&!cut){
    const heldTime=min(dt,hitPause);dt-=heldTime;hitPause-=heldTime
  }
  if(!panel){
    if(cut?.replay)cut.clock+=dt
    else elapsed+=dt
-   if(cut&&(options.autoStory||cut.replay)&&storyTime()>=cut.until&&(!narration.active||storyTime()>=cut.until+6))next()
+   if(cut&&(options.autoStory||cut.replay||cut.finale)&&storyTime()>=cut.until&&(!narration.active||storyTime()>=cut.until+6))next()
    if(p.z>35||cut?.shore||cut?.title==='沉钟殿'||cut?.title==='天穹余烬')south(storyTime(),terrain.night)
    if(cut?.replay){
      cameraFrame(dt)
      sound.update(dt,2,false,0,0)
      terrain.update(elapsed,p,camera,options.period,platform(p.x,p.z))
    }else{
-     if(!cut)simulate(dt)
-     else if(!indoors)game.act(cut,elapsed,dt,player)
+     if(!cut&&!panel)simulate(dt)
+     else if(!indoors&&!panel)game.act(cut,elapsed,dt,player)
      hero.update(elapsed,dt,cut?{}:anim)
      if(!cut||cut.temple||cut.song)player.visible=!cut
      cameraFrame(dt)
@@ -899,14 +997,18 @@ function frame(now){
        citizens.update(elapsed,dt,terrain.night,p,cut)
        if(gap(p,arch)<36||chimeScene)music().update(elapsed,p)
        city.update(elapsed,dt,terrain.night)
-       terrain.update(elapsed,p,camera,options.period,platform(p.x,p.z))
+       const dark=!!s.cast?.rage
+       if(dark&&!raging)play('omen')
+       raging=dark
+       eclipse=clamp(eclipse+(dark?dt*.88:-dt*.61),0,1)
+       terrain.update(elapsed,p,camera,options.period,platform(p.x,p.z),eclipse)
        landscape??=highlands(scene,islands)
        landscape(elapsed,fly.stars,p)
        sanctuaries(elapsed,terrain.night,cut?.title?.includes('弥拉')?null:p)
        lanterns.update(elapsed,terrain.night,p,s,!!cut)
        skyGuide()
      }
-     if(!cut&&now-lastHud>48){hud();lastHud=now}
+     if(!cut&&!panel&&now-lastHud>48){hud();lastHud=now}
      sound.update(dt,indoors?8:fly.flying?7:fly.height?4+summit(p.x,p.z).id:zone(p.x,p.z),!!s.enemy,fly.glide,min(1,(current?.active?current.speed:fly.speed)/29))
      if(elapsed-lastSave>4){save();lastSave=elapsed}
    }
