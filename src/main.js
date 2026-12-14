@@ -17,7 +17,7 @@ import {createCity} from './city.js'
 import {createParty} from './party.js'
 import {world,onLand,zone} from './world.js'
 import {createPassage} from './passage.js'
-import {createAdventure,shoreStory,prologue,counterWindow} from './adventure.js'
+import {createAdventure,shoreStory,prologue,homecoming,counterWindow} from './adventure.js'
 import {planner} from './route.js'
 import {createSound} from './sound.js'
 import {islands,gap,clearance,platform,summit,createFlight} from './skyways.js'
@@ -78,8 +78,25 @@ function audio(){
 }
 audio()
 $('audio').onclick=()=>{options.sound=!options.sound;audio();sound.unlock()}
+function refreshStorySound(){
+ const on=options.sound&&sound.running
+ const button=$('storySound')
+ button.replaceChildren(createElement(on?Volume2:VolumeX))
+ button.title=on?'静音':'开启声音'
+ button.setAttribute('aria-label',button.title)
+ button.setAttribute('aria-pressed',String(on))
+}
+$('storySound').onclick=()=>{
+ const turnOn=$('storySound').getAttribute('aria-pressed')!=='true'
+ options.sound=turnOn
+ audio()
+ if(turnOn){sound.unlock();sound.play('click')}
+ refreshStorySound()
+}
 $('sounds').onchange=()=>{options.sound=$('sounds').checked;audio();sound.unlock()}
-window.addEventListener('pointerdown',()=>sound.unlock(),{capture:true})
+window.addEventListener('pointerdown',e=>{
+ if(!$('storySound').contains(e.target))sound.unlock()
+},{capture:true})
 const coarse=matchMedia('(pointer:coarse)').matches
 const first=await globalThis.takeFirstScene()
 delete globalThis.takeFirstScene
@@ -246,7 +263,8 @@ const storyTime=()=>cut?.replay?cut.clock:elapsed
 function deliverLine(){
  const line=cut.lines[cut.index]
  showText($('dialogue').querySelector('span'),line)
- cut.until=storyTime()+clamp(phrase(line).duration+1.17,4.1,18)
+ if(cut.ending)showText($('dialogue').querySelector('b'),cut.index===2?'守钟人 · 弥拉':cut.title)
+ cut.until=storyTime()+(cut.durations?.[cut.index]??clamp(phrase(line).duration+1.17,4.1,18))
  narration.say(cut,options.voice&&options.sound,storyTime)
 }
 function story(info){
@@ -260,8 +278,12 @@ function story(info){
    $('toast').classList.remove('shown')
  }
  if(!info.temple)cinema??=createCinema(scene)
+ if(info.ending)populate()
+ $('storySound').hidden=!info.ending
+ if(info.ending)refreshStorySound()
  clearKeys()
  cut={...info,start:elapsed,focus:elapsed,index:0,clock:elapsed}
+ if(info.ending)cut.listener={position:new T.Vector3(info.x,0,info.z+2)}
  $('story').hidden=false;$('ui').hidden=true
  showText($('dialogue').querySelector('b'),info.title)
  deliverLine()
@@ -287,7 +309,8 @@ function next(skip=false){
    if(deferred){toast(deferred);deferred=''}
  }else{
    cut.focus=storyTime()
-   deliverLine();play('click')
+   deliverLine()
+   if(!cut.ending)play('click')
  }
 }
 $('skip').onclick=()=>next(true);$('dialogue').onclick=()=>next()
@@ -378,7 +401,7 @@ function menu(id=''){
    $('atlasInfo').textContent=s.questTitle+'　·　'+s.objective
  }
  if(id==='journal'){
-   $('memoryTrack').hidden=!!current?.active
+   $('endingTrack').hidden=$('memoryTrack').hidden=!!current?.active
    const flags=hall?.flags??data?.vault??0
    $('hallStatus').textContent=flags&16?'日冕祝福 · 伤害提升 10%':'王宫北门 · 封印 '+(flags&7)+' / 3'
    $('hallTrack').hidden=!!s.enemy||!!s.raceTime||fly.flying||!!fly.height
@@ -475,6 +498,10 @@ function replay(){
  if(!cut&&!panel&&!current?.active)story({...shoreStory,replay:true})
 }
 $('memoryTrack').onclick=()=>{menu();replay()}
+function replayEnding(){
+ if(!cut&&!panel&&!current?.active)story({...homecoming,replay:true})
+}
+$('endingTrack').onclick=()=>{menu();replayEnding()}
 $('windTrack').onclick=()=>{menu();chase()}
 $('rush').onclick=()=>pulses.add('dodge')
 $('skyTrack').onclick=()=>{menu();depart(fly.next())}
@@ -579,6 +606,11 @@ function readLink(){
    linkPeriod='dusk';linkWeather='rain'
    if(panel==='settings'){$('period').value=period();$('weather').value=weather()}
    terrain.update(elapsed,p,camera,period(),platform(p.x,p.z),eclipse,weather())
+   return
+ }
+ if(location.hash==='#homecoming'){
+   history.replaceState(null,'',location.pathname+location.search)
+   replayEnding()
    return
  }
  if(location.hash==='#prologue'){
@@ -1043,18 +1075,19 @@ function frame(now){
    const heldTime=min(dt,hitPause);dt-=heldTime;hitPause-=heldTime
  }
  if(!panel){
+   if(cut?.ending&&$('storySound').getAttribute('aria-pressed')!==String(options.sound&&sound.running))refreshStorySound()
    if(cut?.replay)cut.clock+=dt
    else elapsed+=dt
-   if(cut&&(options.autoStory||cut.replay||cut.finale)&&storyTime()>=cut.until&&(!narration.active||storyTime()>=cut.until+6))next()
-   if(p.z>35||cut?.shore||cut?.title==='沉钟殿'||cut?.title==='天穹余烬')south(storyTime(),terrain.night)
+   if(cut&&(options.autoStory||cut.replay||cut.finale||cut.ending)&&storyTime()>=cut.until&&(!narration.active||storyTime()>=cut.until+6))next()
+   if(p.z>35||cut?.shore||cut?.title==='沉钟殿')south(storyTime(),terrain.night)
    if(cut?.replay){
-     if(cut.prologue){
+     if(cut.prologue||cut.ending){
        game.act(cut,cut.clock,dt,player)
        sanctuaries(cut.clock,terrain.night,null)
      }
      cameraFrame(dt)
      sound.update(dt,2,false,0,0)
-     terrain.update(elapsed,p,camera,period(),platform(p.x,p.z),0,'clear',cut.prologue?look:p)
+     terrain.update(cut.ending?cut.clock:elapsed,p,camera,period(),platform(p.x,p.z),0,'clear',cut.prologue||cut.ending?look:p,cut.ending&&cut.index===1?cut.clock-cut.focus:null)
    }else{
      if(!cut&&!panel)simulate(dt)
      else if(!indoors&&!panel)game.act(cut,elapsed,dt,player)
@@ -1072,7 +1105,7 @@ function frame(now){
        if(dark&&!raging)play('omen')
        raging=dark
        eclipse=clamp(eclipse+(dark?dt*.88:-dt*.61),0,1)
-       terrain.update(elapsed,p,camera,period(),platform(p.x,p.z),eclipse,weather(),cut?.prologue?look:p)
+       terrain.update(elapsed,p,camera,period(),platform(p.x,p.z),eclipse,weather(),cut?.prologue||cut?.ending?look:p,cut?.ending&&cut.index===1?elapsed-cut.focus:null)
        landscape??=highlands(scene,islands)
        landscape(elapsed,fly.stars,p)
        sanctuaries(elapsed,terrain.night,cut?.title?.includes('弥拉')?null:p)

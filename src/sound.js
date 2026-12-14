@@ -386,6 +386,30 @@ export function createSound() {
         music.gain.setTargetAtTime(.82,t+.77,.31)
         break
       }
+      case 'paper':
+        wind(fx,t,1150,5100,.055,.34,.061,-.25,1.15)
+        wind(fx,t+.17,3700,1770,.067,.49,.096,.23,1.32)
+        break
+      case 'belfry':
+      case 'answer': {
+        const far=name==='answer'
+        const pitch=far?57:50
+        const f=hz(pitch)
+        toll(fx,t,pitch,far?.115:.19)
+        note(fx,t,f*.498,.107,3.2,'sine',.046,far?.25:-.2)
+        note(fx,t+.012,f*1.003,.078,2.52,'sine',.02,far?-.34:.29)
+        wind(fx,t,3300,265,.09,.57,.008,0,1.25)
+        bell(fx,t+.23,pitch+24,.038,1.65,-.73)
+        bell(fx,t+.41,pitch+31,.028,1.26,.72)
+        music.gain.cancelScheduledValues(t)
+        music.gain.setTargetAtTime(.17,t,.05)
+        music.gain.setTargetAtTime(.82,t+1.65,.5)
+        break
+      }
+      case 'promise':
+        chorus(fx,t,62,.058,2.17)
+        bell(fx,t+.14,81,.045,2,-.24)
+        break
       case 'perfect':
         wind(fx,t,3100,240,.16,.46,.006,-pan)
         bell(fx,t,88,.116,1.03,-pan)
@@ -526,5 +550,5 @@ export function createSound() {
     }
   }
 
-  return { unlock, setEnabled, play, update, suspend }
+  return { unlock, setEnabled, play, update, suspend, get running(){return ctx?.state==='running'} }
 }

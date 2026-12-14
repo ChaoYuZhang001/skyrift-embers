@@ -1,7 +1,7 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {Scene,Group} from 'three'
-import {createAdventure} from '../src/adventure.js'
+import {createAdventure,homecoming} from '../src/adventure.js'
 import {createCity} from '../src/city.js'
 import {planner} from '../src/route.js'
 import {decode,encode} from '../src/save.js'
@@ -51,6 +51,21 @@ test('full story, repeat dungeon, upgrade and reload',()=>{
  assert.equal(decode(encode({...d,x:999})),null)
  assert.equal(decode('SKY1.bad'),null)
  assert.deepEqual(createAdventure(new Scene(),{},decode(code).a).serialize(),d.a)
+})
+test('delivering the letter advances the chapter once and subsequent visits do not repeat its reward',()=>{
+ const player=new Group(),story=[]
+ player.position.set(3,0,10)
+ const game=createAdventure(new Scene(),{story:cut=>story.push(cut)},{chapter:4,level:4,runs:1,area:-1})
+ game.update(.016,1,player,{interact:true})
+ assert.equal(story[0],homecoming)
+ assert.equal(homecoming.lines.length,homecoming.durations.length)
+ assert.ok(homecoming.durations.every(t=>t>0))
+ const saved=game.serialize()
+ assert.equal(saved.chapter,5)
+ assert.equal(saved.xp,100)
+ game.update(.016,2,player,{interact:true})
+ assert.ok(!story[1].ending)
+ assert.deepEqual(game.serialize(),saved)
 })
 test('old format, border position, lamp progress and malformed links',()=>{
  const {a}=runGame()

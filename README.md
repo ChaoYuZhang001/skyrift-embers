@@ -1,6 +1,6 @@
 # 天穹余烬 · Skyrift Embers
 
-[在线游玩](https://chaoyuzhang001.github.io/skyrift-embers/) · [追踪烬光圣堂](https://chaoyuzhang001.github.io/skyrift-embers/#palace) · [前往果摊](https://chaoyuzhang001.github.io/skyrift-embers/#market) · [追逐星鳐](https://chaoyuzhang001.github.io/skyrift-embers/#wind) · [窗台上的海螺](https://chaoyuzhang001.github.io/skyrift-embers/#memory) · [沉钟试炼](https://chaoyuzhang001.github.io/skyrift-embers/#dusk) · [雨中暮色](https://chaoyuzhang001.github.io/skyrift-embers/#rain) · [晨曦杯](https://chaoyuzhang001.github.io/skyrift-embers/#regatta) · [未响的钟](https://chaoyuzhang001.github.io/skyrift-embers/#prologue) · v0.15.0
+[在线游玩](https://chaoyuzhang001.github.io/skyrift-embers/) · [追踪烬光圣堂](https://chaoyuzhang001.github.io/skyrift-embers/#palace) · [前往果摊](https://chaoyuzhang001.github.io/skyrift-embers/#market) · [追逐星鳐](https://chaoyuzhang001.github.io/skyrift-embers/#wind) · [窗台上的海螺](https://chaoyuzhang001.github.io/skyrift-embers/#memory) · [沉钟试炼](https://chaoyuzhang001.github.io/skyrift-embers/#dusk) · [雨中暮色](https://chaoyuzhang001.github.io/skyrift-embers/#rain) · [晨曦杯](https://chaoyuzhang001.github.io/skyrift-embers/#regatta) · [未响的钟](https://chaoyuzhang001.github.io/skyrift-embers/#prologue) · v0.16.0
 
 一款在浏览器中实时渲染的原创第三人称动作 RPG。打开 [docs/index.html](docs/index.html) 即可从晨曦城开始游戏。需要支持 WebGL 2 的浏览器。音乐在首次操作后播放。
 
@@ -9,6 +9,8 @@
 第一次从晨曦城出发，星鳐会从集市上方飞过。可以立刻赶路。与弥拉交谈时，镜头由她的视线转向西桥，跟随星鳐穿过门廊，抵达风息台。按回车或点字幕继续，Esc 或「跳过」返回旅程。
 
 打开 [未响的钟](https://chaoyuzhang001.github.io/skyrift-embers/#prologue) 可单独回放这段序章。回放期间暂停现有旅程，结束后回到原处。回放不会领取任务，也不会改变存档章节。
+
+交还家书后，弥拉会展开父亲的信。钟声响起时镜头从铭文拉远到整座晨曦城，随后回到弥拉面前。终章按剧情节奏自动播放，仍可点字幕或按回车前进。通过旅途记录的「迟到的家书」或[单独回放终章（含结局）](https://chaoyuzhang001.github.io/skyrift-embers/#homecoming)进入时，主线进度和奖励保持不变。首次打开回放可点左上角的扬声器开启声音。
 
 在设置里分别选择天光与天气。自然天气每 330 秒循环一次，晴空逐渐转为阵雨，停雨后街面的积水慢慢蒸干。也可以固定为晴朗、阵雨或雨后。打开 `#rain` 会在当前存档位置临时切到黄昏阵雨，刷新后恢复上一次手动设置。
 
@@ -121,6 +123,7 @@ node test/market.mjs
 node test/optics.mjs
 node test/portraits.mjs
 node test/prologue.mjs
+node test/homecoming.mjs
 node test/memory.mjs
 node test/dusk.mjs
 node test/playthrough.mjs

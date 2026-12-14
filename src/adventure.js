@@ -13,6 +13,9 @@ const mira = { x: 3, z: 8, name: '弥拉', type: 'npc' }
 const luth = { x: -13, z: 12, name: '邮差阿洛', type: 'npc' }
 export const prologue={title:'守钟人 · 弥拉',x:mira.x,z:mira.z,prologue:true,
   lines:['昨夜，城下的海又涨了三尺。父亲守着的钟，却一百年没响过了。','看，它又往西飞了。你跟着星鳐过桥，替我听听，钟还记不记得他的声音？']}
+export const homecoming={title:'天穹余烬',x:mira.x,z:mira.z,ending:true,
+  lines:['弥拉展开那封迟到百年的信。','没有人拉动钟绳，整座城却响了起来。','「等到明天，一起去看海吧。」'],
+  durations:[6.8,5.75,5.1]}
 export const shoreStory={title:'镜汐庭',x:109,z:0,shore:true,lines:['水面映出弥拉儿时的家。窗台上，父亲正把一封信压在海螺下。', '海螺滚向南方，落进了沉钟殿。']}
 const shrines = [
   { x: -109, z: 0, name: '风息台', type: 'shrine' },
@@ -786,7 +789,7 @@ export function createAdventure(scene, callbacks = {}, save) {
       } else if (state.chapter===4) {
         state.chapter = 5
         gain(100)
-        tale(mira,'天穹余烬', '弥拉展开那封迟到百年的信。没有人拉动钟绳，整座城却响了起来。', '「等到明天，一起去看海吧。」')
+        tell(homecoming)
       } else if (state.chapter===5) {
         tale(mira,'守钟人 · 弥拉', state.fragments===6 ? '六枚碎片合在一起，恰好是一张去海边的船票。' : '那些飘在风里的蓝色碎片，都藏着父亲的记忆。')
       } else tale(mira,'守钟人 · 弥拉', ['','西边的风息台，还在唱我儿时的歌。','东桥尽头的镜汐庭，藏着另一半歌谣。','南边沉钟殿的封印已经解开。'][state.chapter])
@@ -873,7 +876,7 @@ export function createAdventure(scene, callbacks = {}, save) {
     return focus
   }
   function act(cut,t,dt,player) {
-    if(cut?.prologue&&cut.replay){
+    if((cut?.prologue&&cut.replay)||cut?.ending){
       npcs[0].animate(cut,t,dt,cut.listener)
       return
     }

@@ -405,7 +405,7 @@ export function world(scene,lightweight,ground=bakeGround()){
   const dayTime={dawn:.14,dusk:.448,night:.7}
   const anchor=new T.Vector3(),sunset=new T.Color(0xff9670),embers=new T.Color(0x9c3857)
   const overcast=new T.Color(0xb5cef2),mist=new T.Color(0x8599b2)
-  return {obs,light,weather,get night(){return skyU.skyPhase.value.y},update(t,player,camera,period='auto',ground=0,eclipse=0,climate='auto',subject=player){
+  return {obs,light,weather,get night(){return skyU.skyPhase.value.y},update(t,player,camera,period='auto',ground=0,eclipse=0,climate='auto',subject=player,bellTime=null){
     const rain=weather.update(t,climate)
     wind.value=t
     sky.position.copy(camera.position);sky.material.uniforms.skyTime.value=t
@@ -452,7 +452,8 @@ export function world(scene,lightweight,ground=bakeGround()){
       dummy.updateMatrix();petals.setMatrixAt(i,dummy.matrix)
     })
     petals.instanceMatrix.needsUpdate=true
-    flock.position.set(sin(t*.091-.65)*48-8,16+3*sin(.1*t),-28+cos(.091*t)*13)
+    if(bellTime!==null)flock.position.set(23-3.4*bellTime,18+bellTime*1.27,-31-1.4*bellTime)
+    else flock.position.set(sin(t*.091-.65)*48-8,16+3*sin(.1*t),-28+cos(.091*t)*13)
     flock.children.forEach((b,i)=>{b.rotation.y=-1.15+.2*sin(t+i);b.children.forEach((w,k)=>w.rotation.z=(k?1:-1)*(.25+.52*sin(5*t+i)))})
   }}
 }

@@ -270,9 +270,10 @@ function expression(head,courier,rosa=false) {
     oval(0,0,1,1,g);ctx.restore()
   }
   let last=''
-  return (blink=0,voice=0,mood=0,gaze=0,round=0,raise=0)=>{
+  return (blink=0,voice=0,mood=0,gaze=0,round=0,raise=0,closeup=null)=>{
     pose(blink,voice,mood,round)
-    const key=[blink,voice,mood,gaze,round,raise].map(x=>Math.round(x*10)).join(',')
+    const key=[blink,voice,mood,gaze,round,raise].map(x=>Math.round(x*(closeup?22:10))).join(',')
+      +(closeup?'|'+Math.round(closeup.tear*120)+'|'+Math.round(closeup.wet*20)+'|'+Math.round(closeup.look*8):'')
     if(last===key)return
     last=key
     ctx.fillStyle=courier?'#e8aa83':rosa?'#f8b993':'#ffccaf'
@@ -313,6 +314,17 @@ function expression(head,courier,rosa=false) {
           const x=21+(i*5.64+side*2.2)%38
           oval(x,18+6*sin(i*17.81+side),.29+.24*cos(i*2.09)**2,.52,'#97443450')
         }
+        if(closeup){
+          tint(46,21,25,19,'#f06a633a')
+          tint(37,10,18,4,'#ab464244')
+          tint(40,16,20,6,'#fff1cd56')
+          tint(18,42,12,11,'#ffceae54')
+          tint(11,39,5,7,'#903f383a')
+          for(let j=0;j<54;j++){
+            const x=15+((j*19.73+side*4.2)%43)
+            oval(x,24+11*cos(j*43.3+side)-.12*x,.25+.21*sin(j*.87)**2,.37,j%3?'#a0463e26':'#fff4d368')
+          }
+        }
       }
       if(courier||rosa){
         for(let j=0;j<(rosa?22:8);j++){
@@ -330,10 +342,11 @@ function expression(head,courier,rosa=false) {
         }
       }else path(courier?'M13 -22 Q36 -32 59 -23 Q39 -25 16 -17 Z':'M13 -23 Q37 -34 60 -22 Q41 -27 17 -18 Z','#492033')
       ctx.restore()
-      ctx.save();ctx.translate(0,4);ctx.scale(1,max(.04,1-blink));ctx.translate(0,-4)
+      ctx.save();ctx.translate(0,4);ctx.scale(1,max(.04,1-blink+(closeup?.aperture??0)));ctx.translate(0,-4)
       const contour='M13 2 Q28 -19 55 -6 Q39 17 13 2 Z'
       path(contour,'#fff5e6')
       ctx.save();ctx.clip(new Path2D(contour))
+      if(closeup)ctx.translate(0,closeup.look)
       const x=33+side*gaze*5.2
       oval(x,-1,10,12,'#21152a')
       const iris=ctx.createLinearGradient(x,-9,x,8)
@@ -361,6 +374,12 @@ function expression(head,courier,rosa=false) {
       }
       oval(x-3*side,-4,2.75,2.6,'#fffdeb')
       oval(x+4*side,3,1.24,1.18,'#f4ffff')
+      if(closeup){
+        oval(x+2*side,4.6,2.9,.58,'#d7ffffd8')
+        oval(x-5*side,-1.1,1.08,.85,'#eeffffda')
+        oval(x+2*side,-5.6,1.6,.82,'#fff4ceba')
+        path('M'+(x-5.7)+' 3.3 q5.4 5.5 11.5 .5','#b4fffdc5',.58)
+      }
       ctx.restore()
       path('M11 3 Q26 -22 55 -9 L61 -13 Q56 -5 49 -2 Q32 -16 11 3Z','#2b1525')
       path('M13 2 Q30 14 47 1','#7d383d',1.07)
@@ -373,11 +392,42 @@ function expression(head,courier,rosa=false) {
       }
       ctx.restore()
       if(blink>.5)path('M14 3 Q37 10 55 0','#351727',2.65)
+      if(closeup&&closeup.wet>0){
+        // Paint the meniscus and its trail in face UVs so they follow the cheek
+        // through a blink, a smile, and the lift of the head.
+        const travel=side>0?closeup.tear:0
+        const y=7.2+travel*44,x=36.1+travel*4.8+1.17*sin(travel*4)
+        ctx.save()
+        ctx.globalAlpha=closeup.wet
+        path('M17 5 Q31 11 46 3 Q36 11 22 7.7 Z','#9ef5fa90')
+        path('M20 6.3 Q30 10 43 4.8','#fffbedeb',.94)
+        oval(26,7.58,2.48,.64,'#fffef6')
+        oval(40.2,6.25,1.23,.76,'#efffff')
+        if(travel>.004){
+          const track='M36 7 Q'+(36+travel*5.7)+' '+(7+travel*17)+' '+x+' '+y
+          path(track,'#a866554a',3.1)
+          path(track,'#dbf8f852',2.42)
+          path(track,'#fffbf297',.73)
+        }
+        const size=side>0?1:.52
+        ctx.translate(x,y)
+        ctx.scale(size,size*(1+.38*sin(PI*travel)))
+        const water=ctx.createLinearGradient(-1,-2,1.8,3.3)
+        water.addColorStop(0,'#ffe4c580')
+        water.addColorStop(.42,'#80a6b78a')
+        water.addColorStop(1,'#fffde8dd')
+        const bead='M0 -3.8 C.5 -2.4 3.2 .2 2 2.3 C1 4.1 -2.3 3.1 -2.2 .8 Q-2 -.4 0 -3.8'
+        path(bead,water)
+        path('M-2.1 .5 Q-1 5.1 2.2 1.7','#97545186',.74)
+        oval(-.74,.04,.73,1.25,'#f4ffff')
+        oval(1.09,1.99,.69,.51,'#fffef7')
+        ctx.restore()
+      }
       ctx.restore()
     }
     ctx.save()
     ctx.scale(1-.22*round,1)
-    const tip=60-mood*2.5
+    const tip=60-mood*(closeup?4.2:2.5)
     if(mira){
       const rouge=ctx.createLinearGradient(0,56,0,68+voice*5)
       rouge.addColorStop(0,'#a63c50')
@@ -766,9 +816,9 @@ function sleeve(torso,s,courier) {
     tips.curve(flesh,[[x,7,0,10],[x*1.04,-len*.41,3,10],[x*1.06,-len*.71,10+bend*.56,9],[x*1.05,-len*.96,18+bend,7],[x*1.05,-len,20+bend,.5]],8)
     if(j===2&&!courier)tips.oval(gold,x,-19,2,10,5,8,9)
   }
-  palm.mesh(hand,false)
+  const openPalm=palm.mesh(hand,false)
   tips.mesh(fingers,false)
-  return {s,upper,fore,hand,fingers}
+  return {s,upper,fore,hand,fingers,openPalm}
 }
 
 // Solve each elbow toward the desired wrist position while preserving limb length.
@@ -790,6 +840,72 @@ function gesture(arm,x,y,z,curl,roll) {
   fingers.rotation.x=-curl
 }
 
+// Sculpt the fingers around the two faces of the sheet, in millimetres.
+// The thumb stays on the reader's side and the knuckles clear the outer edge.
+function letterGrip({hand,s}) {
+  const palm=new Tailor()
+  const edge=(x,y,d,r)=>[(x-234)*s,y+22,62+.35*y+d,r]
+  palm.curve(flesh,[[0,0,0,20],[-s*3,12,22,28],[-s*5,34,48,30],
+    [-s*9,49,62,25],[-s*14,62,72,13]],14)
+  palm.curve(flesh,[[0,10,24,14],edge(217,14,-23,15),edge(193,36,-13,12),
+    edge(176,46,-9,9),edge(172,48,-8,.3)],10)
+  for(let i=0;i<4;i++){
+    const h=45-14*i,x=[167,158,165,179][i]
+    palm.curve(flesh,[edge(229,h-16,-11,10),edge(219,h-4,5,10),
+      edge(202,h,12,9),edge(x+7,h-3,9,8),edge(x,h-4,7,6),edge(x-4,h-4,6,.4)],10)
+    palm.oval(0xffcfb1,(x+4-234)*s,h+19,78+.35*(h-3),6.2,4.2,1.6)
+  }
+  const grip=palm.mesh(hand,false)
+  grip.name='Letter grip'
+  return grip
+}
+
+function holdLetter(arm,torso,lower,d) {
+  if(!arm.grip)arm.grip=letterGrip(arm)
+  arm.openPalm.visible=arm.fingers.visible=false
+  arm.grip.visible=true
+  // Cancel the breath and spine turn so both grips stay fixed to the letter.
+  const inverse=foreRotation.copy(torso.quaternion).invert()
+  // Match the bend and the slight yaw of the page at the fingertip in foldLetter.
+  const x=.181*arm.s
+  const bend=.58*x*x-.006+.0018*cos(x*34+d*2)
+  const bob=2*sin(d*2.37)+12*x*sin(d*1.2)
+  const offset=1000*bend+18*x*cos(d*2.1)-.45*cos(d*1.2)
+  wrist.set(234*arm.s,998-110*lower+bob,282-54*lower-offset).sub(torso.position).applyQuaternion(inverse)
+  gesture(arm,wrist.x,wrist.y,wrist.z,0,0)
+  arm.hand.quaternion.multiplyQuaternions(torso.quaternion,arm.upper.quaternion).multiply(arm.fore.quaternion).invert()
+}
+
+function farewell(index,d,line) {
+  const ease=(a,b)=>T.MathUtils.smoothstep(d,a,b)
+  const hold=(a,b,c,e)=>ease(a,b)*(1-ease(c,e))
+  if(index===0){
+    const lift=ease(4.4,5.66),eyes=ease(4.32,4.91),surprise=hold(4.37,4.96,5.47,6.7)
+    const pause=hold(3.05,3.33,3.94,4.38)
+    const scan=-.34+.56*ease(.21,.91)-.46*ease(.94,1.06)+.41*ease(1.09,1.61)
+    return {
+      blink:max(hold(.91,1,1.02,1.16),pause),
+      gaze:scan*(1-eyes)-.055*eyes,look:3.25-3.56*eyes-.63*surprise,
+      aperture:-.075*(1-lift)+.176*surprise,raise:-.32*pause+.8*surprise,
+      mood:-.11-.21*pause+.14*lift,voice:.13*surprise,round:.085*surprise,
+      wet:ease(2.37,3.58),tear:.087*ease(3.42,5.96),
+      pitch:.455+.035*ease(.25,1.6)+.061*pause-.55*lift-.046*surprise,
+      yaw:.084*scan*(1-lift)-.019*lift,roll:-.039-.031*pause+.06*lift,lower:0
+    }
+  }
+  const smile=ease(.65,3.64),breath=hold(1.89,2.56,2.94,4.43)
+  return {
+    blink:max(hold(.67,.77,.81,.99),hold(3.22,3.37,3.49,3.79)*.87),
+    gaze:.2*line.gaze-.05+.035*sin(d*2.5),look:-.24+.24*breath,
+    aperture:.043-.13*smile,raise:.19+.23*line.emphasis-.27*smile,
+    mood:.07+.79*smile,voice:line.voice,round:line.round,
+    wet:1-.14*ease(3.83,5.05),tear:.12+.88*ease(.69,4.35),
+    pitch:-.047+.064*breath+.023*line.beat-.029*smile,
+    yaw:-.031+.024*sin(1.15*d),roll:.012+.06*smile,
+    lower:index===1?ease(.7,4):1
+  }
+}
+
 export function createTraveler(courier) {
   const root=new T.Group(), body=node(root), torso=node(body,0,970), head=node(torso,0,548,18)
   head.scale.setScalar(courier?1.04:1.068)
@@ -800,13 +916,24 @@ export function createTraveler(courier) {
   const paint=expression(head,courier)
   paint()
   const arms=sides.map(s=>sleeve(torso,s,courier))
-  let strength=0, lastPaint=-1, lastMotion=-1, details
+  let strength=0, lastPaint=-1, lastMotion=-1, details, lastShot=-1
   function animate(cut,t,dt,player) {
     const a=root.position,p=player.position
     const talking=Boolean(cut && cut.x===a.x && cut.z===a.z)
     const age=talking?max(0,t-cut.focus):0
     const reading=talking && cut.title==='天穹余烬'
+    const ending=!courier&&reading&&cut.ending===true
     const line=talking?delivery(cut,t):null
+    const shot=ending?cut.index:-1
+    const closeup=ending?farewell(shot,age,line):null
+    if(shot!==lastShot){
+      lastShot=shot
+      lastPaint=-1
+      if(!ending)for(const arm of arms)if(arm.grip){
+        arm.grip.visible=false
+        arm.openPalm.visible=arm.fingers.visible=true
+      }
+    }
     strength+=((talking?1:0)-strength)*(1-exp(-min(dt,.1)*10))
     const gap=hypot(p.x-a.x,p.z-a.z)
     if(t<lastMotion)lastPaint=lastMotion=-1
@@ -831,13 +958,20 @@ export function createTraveler(courier) {
         if(close)details.hair.rotation.set(.022*breath-.055*nod,.019*sin(t*2.1),.027*sin(t*2.35)+.024*handBeat)
       }
     }
-    if(gap<16 && t-lastPaint>(talking?.035:.115)){
-      paint(blink,voice,reading?.51:courier?.45+.37*handBeat:-.25+.39*handBeat,gaze,reading?0:line?.round,line?.emphasis)
+    if(shot!==1 && (ending||gap<16) && t-lastPaint>(ending?.028:talking?.035:.115)){
+      if(ending)paint(closeup.blink,closeup.voice,closeup.mood,closeup.gaze,closeup.round,closeup.raise,closeup)
+      else paint(blink,voice,reading?.51:courier?.45+.37*handBeat:-.25+.39*handBeat,gaze,reading?0:line?.round,line?.emphasis)
       lastPaint=t
     }
     torso.position.y=970+breath*3.2
+    if(ending){
+      torso.rotation.set(.012+.007*breath,.009*sin(age*1.81),.009*sin(age*1.06))
+      head.rotation.set(closeup.pitch+.01*breath,closeup.yaw,closeup.roll,'YXZ')
+      for(const arm of arms)holdLetter(arm,torso,closeup.lower,age)
+      return
+    }
     torso.rotation.set(.022+breath*.009+strength*.017,.035*sin(.82*beat)+(courier?-.13:.088)*handBeat,.027*sin(beat*.65))
-    head.rotation.set(reading?.42+.05*sin(age*1.3):.12*nod-.042+.031*cos(beat*1.77)-turnWest*.19,gaze*.22+strength*(courier?-.105:.103)-turnWest*.32,-.031+.044*cos(beat*.92)-.038*nod)
+    head.rotation.set(reading?.42+.05*sin(age*1.3):.12*nod-.042+.031*cos(beat*1.77)-turnWest*.19,gaze*.22+strength*(courier?-.105:.103)-turnWest*.32,-.031+.044*cos(beat*.92)-.038*nod,'XYZ')
     for(const arm of arms) {
       const s=arm.s, accent=s===(courier?-1:1)
       if(reading){

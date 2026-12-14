@@ -1,9 +1,10 @@
 import * as T from 'three'
 import {crossing} from './passage.js'
+import {createHomecoming} from './homecoming.js'
 import {createMemory} from './memory.js'
 
 const {sin,cos,atan2,hypot,exp,PI,min,max}=Math
-const tau=2*PI, gold=0xffca57, pearl=0xfff0ae, ink=0x234465
+const tau=2*PI, gold=0xffca57, pearl=0xfff0ae
 const ease=t=>1-exp(-max(0,t))
 const smooth=t=>{t=min(1,max(0,t));return t*t*(3-2*t)}
 const tint=(color,opacity=1)=>new T.MeshBasicMaterial({
@@ -61,8 +62,8 @@ function stationery(){
 }
 
 function keepsakes(root){
-  const envelope=new T.Group(), flap=new T.Group(), page=new T.Group(), bell=new T.Group()
-  root.add(envelope,bell)
+  const envelope=new T.Group(), flap=new T.Group(), page=new T.Group()
+  root.add(envelope)
   const brass=metal(0xe7953d), parchment=metal(0xffeac2,0), goldLeaf=tint(gold)
   const paper=new T.PlaneGeometry(1,.58)
   part(envelope,paper,brass).scale.set(1.04,1.08,1)
@@ -80,28 +81,9 @@ function keepsakes(root){
   part(flap,fold,metal(0xffd798,0),0,0,.008).scale.set(.96,.95,1)
   part(flap,new T.CircleGeometry(.091,20),metal(0xc32f33),0,-.307,.018)
   part(flap,new T.OctahedronGeometry(.042),goldLeaf,0,-.308,.029).scale.y=1.4
-  part(page,paper,stationery()).scale.set(.87,1,1)
-  const body=new T.LatheGeometry([
-    [.71,-.66],[.74,-.59],[.62,-.52],[.54,-.41],[.46,-.07],
-    [.44,.22],[.41,.35],[.32,.49],[.16,.56],[0,.56]
-  ].map(a=>new T.Vector2(...a)),48)
-  part(bell,body,metal(0xf6ad43))
-  const rope=new T.TorusGeometry(1,.036,6,48)
-  for(const [y,r] of [[-.59,.743],[-.43,.568],[-.35,.535],[.19,.456],[.3,.438],[.48,.337]]){
-    const band=part(bell,rope,goldLeaf,0,y,0)
-    band.rotation.x=PI/2
-    band.scale.setScalar(r)
-  }
-  part(bell,new T.TorusGeometry(.151,.044,6,20),brass,0,.65,0)
-  const clapper=part(bell,new T.SphereGeometry(.155,16,12),brass,0,-.72,0)
-  const ornament=new T.OctahedronGeometry(1),writing=metal(ink)
-  for(let j=0;j<16;j++){
-    const a=j*PI/8
-    const m=part(bell,ornament,j%2?goldLeaf:writing,.489*sin(a),-.081,.489*cos(a))
-    m.rotation.y=a
-    m.scale.set(.081,j%2?.097:.219,.043)
-  }
-  return {envelope,flap,page,bell,clapper}
+  const writing=stationery()
+  part(page,paper,writing).scale.set(.87,1,1)
+  return {envelope,flap,page,writing}
 }
 
 // All paths use scene time. Advancing a line or skipping requires no queued timers.
@@ -110,7 +92,8 @@ export function createCinema(scene){
   root.name='Story effects'
   root.visible=false
   scene.add(root)
-  const {envelope,flap,page,bell,clapper}=keepsakes(root)
+  const {envelope,flap,page,writing}=keepsakes(root)
+  let homecoming
   const glints=new T.InstancedMesh(new T.OctahedronGeometry(1),tint(pearl,.9),136)
   glints.frustumCulled=false
   root.add(glints)
@@ -182,6 +165,7 @@ export function createCinema(scene){
     actor=active=saved=memory=null
     cue=0
     root.visible=false
+    homecoming?.hide()
   }
   function start(cut,player){
     end()
@@ -229,7 +213,7 @@ export function createCinema(scene){
       }
       if(cue<3){play('seal');cue=3}
     }
-    envelope.visible=bell.visible=false
+    envelope.visible=false
     for(const m of streams)m.visible=false
     for(const m of rings)m.visible=false
     function orbit(cx,cy,cz,a,r,y,offset=0){
@@ -246,25 +230,15 @@ export function createCinema(scene){
       page.position.set(0,.578*pulled,.025+.025*pulled)
       flap.position.z=.04-.034*smooth((opening-.74)/.26)
     }
-    const closure=title==='天穹余烬'
     const courier=title.includes('邮差')
     if(cut.merchant){
       const angle=PI/2+(index?-.33+.21*u:.4-.27*u)
       orbit(x,index?1.49:1.405,z,angle,(index?1.22-.1*u:1.62-.35*u)*portrait,1.582+.038*u,(index?-.064:.096)*(1-narrow))
       lens=index?33:38
-    }else if(closure && index){
-      const rise=ease(d*.33)
-      pos.set(-9+19*rise,11+19*rise,25+18*rise)
-      look.set(0,16.4+2*rise,-37)
-      lens=54-7*u
-      bell.visible=true
-      bell.position.set(0,24+1.7*u+.22*sin(t*1.5),-23)
-      bell.rotation.set(.08,t*.31,.34*sin(d*3))
-      bell.scale.setScalar(4.65)
-      clapper.position.x=-.31*sin(d*3+.24)
-      echo(0,25,-26,28,pearl,d,true)
-      sparks(0,4,-22,21,35,dawn,d,136)
-      spiral(0,2,-23,26,10,dawn,d)
+    }else if(cut.ending){
+      glints.visible=false
+      homecoming??=createHomecoming(root,writing)
+      lens=homecoming.frame(cut,d,narrow,pos,look,play)-9*narrow
     }else if(courier && index && lines.length>1){
       pos.set(-7+6*u,10+5*u,6-3*u)
       look.set(-6+4*u,1,19+6*u)
@@ -277,19 +251,15 @@ export function createCinema(scene){
       sparks(-109,.2,0,5.33,10*light,dawn,d,Math.floor(light*118))
       if(light>0)spiral(-109,.2,0,9.7*light,3.52*light,dawn,d)
       if(d>3.65&&cue===0){cue=1;play('note0')}
-    }else if(closure || courier || title.includes('弥拉')){
+    }else if(courier || title.includes('弥拉')){
       const side=courier?-1:1
-      const angle=f+side*((closure?.75:.55)-.28*u+drift+.12*max(0,1.65-gap))
-      const close=closure?0:smooth((d-1.6)/2.3)
-      const focus=closure?1.332:1.419+.039*u+.032*close+(courier?.029:0)
-      const distance=closure?1.73-.21*u:1.65-.36*u-.306*close
+      const angle=f+side*(.55-.28*u+drift+.12*max(0,1.65-gap))
+      const close=smooth((d-1.6)/2.3)
+      const focus=1.419+.039*u+.032*close+(courier?.029:0)
+      const distance=1.65-.36*u-.306*close
       orbit(x,focus,z,angle,distance*portrait,1.56+.043*u,side*(.123-.058*close)*(1-narrow))
-      lens=closure?40:37-4*close
-      if(closure){
-        letter(x+.342*sin(f),1.046,z+.342*cos(f),f,.435,smooth(d*.74))
-      }
-      if(closure)glints.visible=false
-      else sparks(x,.1,z,1.27,2.4,dawn,t,32)
+      lens=37-4*close
+      sparks(x,.1,z,1.27,2.4,dawn,t,32)
     }else if(cut.finale){
       const release=smooth((d-1.48)/1.35), rise=smooth((d-.4)/2.5)
       const view=f+.62-.82*smooth(d/3.3)
