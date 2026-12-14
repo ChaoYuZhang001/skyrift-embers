@@ -10,9 +10,11 @@ export function createNarration(){
    active=null
    speech.cancel()
  }
- function say(cut,enabled){
+ function say(cut,enabled,clock=()=>cut.focus){
    stop()
    cut.voiced=null
+   cut.boundary=null
+   cut.waiting=false
    if(!enabled)return
    const voices=localVoices()
    if(!voices.length||!window.SpeechSynthesisUtterance)return
@@ -23,14 +25,25 @@ export function createNarration(){
    u.volume=.87
    u.rate=male?.96:.94
    u.pitch=cut.title.includes('失声者')?.76:1
-   u.onstart=()=>{if(active?.u===u)cut.voiced=true}
+   cut.waiting=true
+   u.onstart=()=>{
+     if(active?.u!==u)return
+     cut.waiting=false;cut.voiced=true
+     cut.boundary={index:0,time:clock()}
+   }
+   u.onboundary=e=>{
+     if(active?.u!==u||e.name!=='word'||!Number.isInteger(e.charIndex))return
+     cut.waiting=false
+     cut.boundary={index:e.charIndex,time:clock()}
+   }
    u.onend=u.onerror=e=>{
      if(active?.u!==u)return
+     cut.waiting=false
      cut.voiced=e.type==='error'?null:false
      active=null
    }
    active={u,cut}
-   try{speech.speak(u)}catch{active=null}
+   try{speech.speak(u)}catch{cut.waiting=false;active=null}
  }
  return {say,stop,get active(){return !!active},get available(){return localVoices().length>0}}
 }

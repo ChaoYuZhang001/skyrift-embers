@@ -434,7 +434,9 @@ export function world(scene,lightweight){
     specs.forEach(([a,b,c,f],i)=>{
       dummy.position.set((a+t*f*1.28)%47-23.5,13-(b+t*.82*f)%13,c-19+sin(t+a)*1.4)
       dummy.rotation.set(t*f,b+t*1.2,t+a)
-      dummy.scale.set(.126*f,.052*f,.023);dummy.updateMatrix();petals.setMatrixAt(i,dummy.matrix)
+      if(camera.fov<55&&dummy.position.distanceToSquared(camera.position)<2.56)dummy.scale.setScalar(0)
+      else dummy.scale.set(.126*f,.052*f,.023)
+      dummy.updateMatrix();petals.setMatrixAt(i,dummy.matrix)
     })
     petals.instanceMatrix.needsUpdate=true
     flock.position.set(sin(t*.091-.65)*48-8,16+3*sin(.1*t),-28+cos(.091*t)*13)

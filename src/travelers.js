@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {delivery} from './delivery.js'
 
 const {sin, cos, atan2, min, max, PI, exp, hypot, sqrt} = Math
 const sides = [-1,1], TAU = PI*2
@@ -131,8 +132,8 @@ class Tailor {
   }
 }
 
-function expression(head,courier) {
-  const pos=[],uv=[],tri=[],jaw=[]
+function expression(head,courier,rosa=false) {
+  const pos=[],uv=[],tri=[],jaw=[],smile=[],purse=[],lids=[]
   const profile=[[-106,6,9,61],[-101,25,27,42],[-91,41,46,26],[-72,61,65,13],[-46,73,80,4],[-20,80,89,1],[0,82,92,-1],[24,84,94,-3],[48,82,96,-7],[81,74,89,-8],[108,51,69,-14],[125,17,35,-14],[129,0,0,-14]]
   for(let j=0;j<=54;j++){
     const y=-106+235*j/54
@@ -146,7 +147,14 @@ function expression(head,courier) {
       const cheek=5*exp(-((Math.abs(x)-41)**2)/420-((y+26)**2)/380)
       const eye=4*exp(-((Math.abs(x)-34)**2)/333-(y*y)/146)
       const z=lerp(3)+lerp(2)*Math.sign(cos(a))*Math.abs(cos(a))**.77+max(0,cos(a))*(nose+lip+cheek-eye)
-      pos.push(x*(courier?1.05:1),y,z)
+      const front=max(0,cos(a))
+      const lips=exp(-x*x/494-((y+60)**2)/126)*front
+      const corner=exp(-((Math.abs(x)-20)**2)/107-((y+60)**2)/133)*front
+      const lidsArea=exp(-((Math.abs(x)-33)**2)/255-((y-4)**2)/98)*front
+      smile.push(Math.sign(x)*1.7*corner,3.7*corner,1.48*cheek*front*.23)
+      purse.push(-x*.26*lips,-.7*corner,5*lips)
+      lids.push(0,-2.6*lidsArea,3.9*lidsArea)
+      pos.push(x*(courier?1.05:rosa?1.088:1),y,z+(rosa?cheek*.5:0))
       const weight=max(0,min(1,(-y-58)/18))*max(0,cos(a))
       jaw.push(0,-5.7*weight,-2.5*weight)
       uv.push((x+105)/210,(y+110)/245)
@@ -160,7 +168,7 @@ function expression(head,courier) {
   surface.setAttribute('position',new T.Float32BufferAttribute(pos,3))
   surface.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
   surface.morphTargetsRelative=true
-  surface.morphAttributes.position=[new T.Float32BufferAttribute(jaw,3)]
+  surface.morphAttributes.position=[jaw,smile,purse,lids].map(a=>new T.Float32BufferAttribute(a,3))
   surface.setIndex(tri)
   surface.computeVertexNormals()
   const skin=new T.MeshStandardMaterial({color:flesh,roughness:.86})
@@ -168,8 +176,8 @@ function expression(head,courier) {
   head.add(mesh)
   if(typeof document==='undefined')return ()=>{}
   const canvas=document.createElement('canvas')
-  canvas.width=336
-  canvas.height=392
+  canvas.width=420
+  canvas.height=490
   const ctx=canvas.getContext('2d')
   const map=new T.CanvasTexture(canvas)
   map.colorSpace=T.SRGBColorSpace
@@ -178,7 +186,7 @@ function expression(head,courier) {
   skin.emissive.setHex(0xffffff)
   skin.emissiveIntensity=.255
   skin.emissiveMap=map
-  ctx.setTransform(1.6,0,0,1.6,168,216)
+  ctx.setTransform(2,0,0,2,210,270)
   const path=(d,color,w)=>{
     const p=new Path2D(d)
     if(w){ctx.lineWidth=w;ctx.strokeStyle=color;ctx.stroke(p)}
@@ -194,12 +202,15 @@ function expression(head,courier) {
     oval(0,0,1,1,g);ctx.restore()
   }
   let last=''
-  return (blink=0,voice=0,mood=0,gaze=0)=>{
+  return (blink=0,voice=0,mood=0,gaze=0,round=0,raise=0)=>{
     mesh.morphTargetInfluences[0]=voice
-    const key=[blink,voice,mood,gaze].map(x=>Math.round(x*7)).join(',')
+    mesh.morphTargetInfluences[1]=mood
+    mesh.morphTargetInfluences[2]=round
+    mesh.morphTargetInfluences[3]=blink
+    const key=[blink,voice,mood,gaze,round,raise].map(x=>Math.round(x*10)).join(',')
     if(last===key)return
     last=key
-    ctx.fillStyle=courier?'#e8aa83':'#ffccaf'
+    ctx.fillStyle=courier?'#e8aa83':rosa?'#f8b993':'#ffccaf'
     ctx.fillRect(-110,-140,220,254)
     tint(0,90,77,38,'#ab554346')
     tint(0,5,27,62,'#fff3d691')
@@ -216,20 +227,27 @@ function expression(head,courier) {
       tint(9,30,7,12,'#b951464d')
       oval(7,38,2.4,1.12,'#a25a4c')
       tint(36,-3,28,17,'#b35c4c9c')
-      if(courier){
-        for(let j=0;j<8;j++)oval(28+4.1*j,14+5*cos(j*31.7),.86,.86,'#ab6449')
+      if(courier||rosa){
+        for(let j=0;j<(rosa?22:8);j++){
+          const r=.48+.49*cos(j*8.4)**2
+          oval(11+(j*9.71)%46,18+6*cos(j*31.7+side),r,r,'#a74f399a')
+        }
       }
-      ctx.save();ctx.translate(0,-mood*4.8+(side===1?1:-.5))
+      ctx.save();ctx.translate(0,-mood*3.4-raise*(side===1?5.1:3.7)+(side===1?1:-.5))
       path(courier?'M13 -22 Q36 -32 59 -23 Q39 -25 16 -17 Z':'M13 -23 Q37 -34 60 -22 Q41 -27 17 -18 Z','#492033')
       ctx.restore()
       ctx.save();ctx.translate(0,4);ctx.scale(1,max(.04,1-blink));ctx.translate(0,-4)
       const contour='M13 2 Q28 -19 55 -6 Q39 17 13 2 Z'
       path(contour,'#fff5e6')
       ctx.save();ctx.clip(new Path2D(contour))
-      const x=33+side*gaze*4
+      const x=33+side*gaze*5.2
       oval(x,-1,10,12,'#21152a')
-      oval(x,0,8.3,10,courier?'#ae5925':'#176468')
-      oval(x,5,6,4,courier?'#ffbc4c':'#67dfc9')
+      const iris=ctx.createLinearGradient(x,-9,x,8)
+      iris.addColorStop(0,'#141634')
+      iris.addColorStop(.52,courier?'#ae5925':rosa?'#235b80':'#176468')
+      iris.addColorStop(1,courier?'#efb755':rosa?'#8edcfc':'#65e6c7')
+      oval(x,0,8.3,10,iris)
+      oval(x,5,6,4,courier?'#ffbc4c':rosa?'#83cff4':'#67dfc9')
       for(let i=0;i<7;i++)oval(x-5+i*1.74,6-.17*(i-3)**2,.54,1.1,'#fff6c985')
       oval(x,-2,5,8,'#131728')
       oval(x-3*side,-4,2.75,2.6,'#fffdeb')
@@ -243,12 +261,102 @@ function expression(head,courier) {
       if(blink>.5)path('M14 3 Q37 10 55 0','#351727',2.65)
       ctx.restore()
     }
-    const tip=60-mood*4.3
+    ctx.save()
+    ctx.scale(1-.22*round,1)
+    const tip=60-mood*2.5
     path('M-21 '+tip+' Q-7 55 0 58 Q7 55 21 '+tip+' Q0 '+(72+voice*6)+' -21 '+tip,courier?'#b46150':'#c44956')
     path('M-21 '+tip+' Q0 62 21 '+tip+' Q0 '+(64+voice*18)+' -21 '+tip,'#602634')
     if(voice>.51)path('M-13 61 Q0 62 13 61 Q0 66 -13 61','#fcdfc4')
     path('M-7 '+(64+voice*5)+' Q0 '+(66+voice*5)+' 6 '+(64+voice*5),'#ffba98',1.66)
+    ctx.restore()
     map.needsUpdate=true
+  }
+}
+
+export function createRosa(group){
+  const actor=node(group,-6.6,.027,14),head=node(actor,0,1.494,.008)
+  actor.name='Rosa'
+  actor.rotation.y=PI*.5
+  head.scale.setScalar(.00109)
+  const a=new Tailor(),red=0xc63839,shadow=0x6a2432,lock=0x512535,copper=0x9c4631
+  a.oval(lock,0,24,-44,103,119,88,24)
+  a.oval(lock,0,93,-9,103,64,101,24)
+  for(const s of sides){
+    a.oval(flesh,s*81,-17,-4,15,24,15)
+    a.drop(s*90,-45,5,9,0xeda440)
+    for(let j=0;j<9;j++){
+      const k=j/8
+      const hair=[
+        [-26,122,53-28*k,12],[s*(22+18*k),94,85-k*27,17],
+        [s*(63+21*k),62,81-55*k,17],[s*(80+15*k),20,52-47*k,13],
+        [s*(73+21*k),-30,48-k*56,8],[s*(86+13*k),-67-k*18,48-k*60,.6]
+      ]
+      a.curve(j%3?lock:copper,hair,9)
+      if(j<4)a.curve(0x764152,hair.map(([x,y,z,w])=>[x+j,y,z+w*.71,w*.083]))
+    }
+    for(let j=0;j<8;j++){
+      const x=s*(9+j*12)
+      a.curve(j%3?lock:copper,[[x,98,-41,14],[x,47,-93+j*4,21],[x,-30,-85+j*5,17],[x*.7-27,-81,-65,15],[x*.61-42,-110,-57,.25]])
+    }
+    for(let j=0;j<3;j++){
+      const q=5*j
+      a.curve(j===1?copper:lock,[[s*(12+q),112,79,7],[s*(41+q),81,93,7],[s*(64+q),61,74,5],[s*(71+q),16,66-q,3],[s*(69+q),-33,65-q,.24]])
+    }
+  }
+  a.cut(red,[[65,104,114,0,6,.67,9],[84,122,131,-6,3,.9,10],[104,131,137,-10,-2,1.2,14],[142,116,114,-14,-5,1.12,6],[171,77,73,-13,-9],[187,20,22,-12,-5],[188,0,0,-12,-5]],36,.024)
+  a.cut(shadow,[[58,107,111,0,5,.8,8],[80,122,128,-4,4,1,10]],32)
+  a.cut(gold,[[65,114,121,0,4,1,9],[70,117,124,0,4,1.15,9]],36)
+  for(let j=0;j<28;j++){
+    const u=TAU*j/28
+    a.oval(gilt,sin(u)*117,76+sin(u)*9,126*cos(u)+4,1.74,1.82,1.74)
+  }
+  for(const [x,y,z,r] of [[81,83,109,26],[111,94,83,19],[92,115,91,16]]){
+    for(let k=0;k<8;k++){
+      const u=k*PI/4
+      a.curve(k%2?pearl:0xffd2b7,[[x,y,z,3],[x+cos(u)*r*.68,y+sin(u)*r*.68,z+5,r*.32],[x+cos(u)*r,y+sin(u)*r,z+11,1]])
+    }
+    a.oval(gold,x,y,z+8,r*.37,r*.37,r*.33,12)
+  }
+  a.mesh(head)
+  const braids=new Tailor(),braid=node(actor,-.094,1.46,.019)
+  braid.scale.setScalar(.001)
+  for(let j=0;j<3;j++){
+    const pts=[]
+    for(let i=0;i<=30;i++){
+      const u=i/30,angle=u*PI*5+TAU*j/3
+      const x=-24*sin(u*PI*.82)+20*cos(angle)*(1-u*.65)
+      pts.push([x,-u*260,174*sin(u*1.43)+14*sin(angle),23-12*u])
+    }
+    braids.trim(j?lock:copper,pts,9)
+    braids.trim(0x764152,pts.map(([x,y,z,r])=>[x,y,z+r*.94,r*.075]),5)
+  }
+  braids.oval(red,-15,-251,170,28,19,24)
+  braids.drop(-15,-277,181,17,0xf54d22)
+  braids.mesh(braid)
+  const draw=expression(head,false,true)
+  draw()
+  let last=-1
+  return (t,cut,reach,gaze)=>{
+    actor.visible=reach!==undefined
+    if(!actor.visible)return
+    const talking=!!cut?.merchant
+    const age=talking?t-cut.focus:0
+    const line=talking?delivery(cut,t):null
+    const memory=talking&&(cut.index===1||cut.lines[0].startsWith('听见了'))
+    const bow=memory?.8*exp(-(((age-1.18)/.67)**2)):0
+    const mood=memory?-.37+.7*(1-exp(-age*.65)):.41
+    const blink=max(0,1-Math.abs((t+.22*sin(t*.81))%3.61-1.3)*10)
+    const look=talking?line.gaze:gaze
+    const bob=.006*sin(2.67*t)
+    head.position.set(.008*sin(t*1.62),1.494+bob,.008+.064*reach)
+    head.rotation.set(.035*cos(t*1.67)-.037+bow*.27+(line?.beat??0)*.064,
+       talking?.17*look+(memory?-.045:.092):look,.038*cos(t*.9)+bow*.095,'YXZ')
+    braid.position.set(-.095+.008*sin(t*1.62),1.46+bob,.019+.064*reach)
+    braid.rotation.z=.049*sin(t*2.23)+.07*bow
+    if(t-last>(talking?.028:.12)){
+      draw(blink,line?.voice,mood,look,line?.round,line?.emphasis)
+      last=t
+    }
   }
 }
 
@@ -476,7 +584,7 @@ export function createTraveler(courier) {
     const talking=Boolean(cut && cut.x===a.x && cut.z===a.z)
     const age=talking?max(0,t-cut.focus):0
     const reading=talking && cut.title==='天穹余烬'
-    const speaking=talking && !reading && (cut.voiced??(age<max(1.5,(cut.lines?.[cut.index]?.length||18)*.146)))
+    const line=talking?delivery(cut,t):null
     strength+=((talking?1:0)-strength)*(1-exp(-min(dt,.1)*10))
     const gap=hypot(p.x-a.x,p.z-a.z)
     if(!talking && gap>22 && lastMotion>=0 && t-lastMotion<.12)return
@@ -486,14 +594,13 @@ export function createTraveler(courier) {
     else if(gap<9)root.rotation.y+=atan2(sin(angle),cos(angle))*(1-exp(-dt*5.1))
     lastMotion=t
     const beat=t+(courier?2.6:0), breath=sin(beat*2.37)
-    const gaze=(talking?.13:.52)*sin(t*1.3)+.08*cos(beat*4.1)+.11*Math.tanh(9*sin(beat*2.1))
+    const gaze=talking?line.gaze:.52*sin(t*1.3)+.08*cos(beat*4.1)+.11*Math.tanh(9*sin(beat*2.1))
     const blink=max(0,1-Math.abs((beat+.21*sin(beat*.67)+1)%3.87-2)*11)
-    const syllable=min(1,max(0,.4+.43*sin(age*16.4)+.23*cos(age*27.9)))
-    const voice=speaking?syllable*min(1,age*5)*(1-.82*exp(-((age-1.54)**2)/.013)):0
+    const voice=reading?0:line?.voice??0
     const handBeat=strength*(exp(-((age-.96)**2)/.43)+.68*exp(-((age-3.37)**2)/.64))
     const nod=strength*exp(-((age-1.44)**2)/.164)
     if(gap<16 && t-lastPaint>(talking?.035:.115)){
-      paint(blink,voice,reading?.51:courier?.45+.37*handBeat:-.25+.39*handBeat,gaze)
+      paint(blink,voice,reading?.51:courier?.45+.37*handBeat:-.25+.39*handBeat,gaze,reading?0:line?.round,line?.emphasis)
       lastPaint=t
     }
     torso.position.y=970+breath*3.2

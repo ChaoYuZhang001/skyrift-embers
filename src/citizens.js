@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {createRosa} from './travelers.js'
 
 const {PI,cos,sin,abs,min,max,hypot,atan2}=Math
 const sides=[-1,1],tau=PI*2
@@ -185,7 +186,9 @@ function tailor(){
         float gait=movement.x, stride=movement.y, reach=movement.z, wave=movement.w;
         float tick=expression.x, bob=expression.y, gaze=expression.z, blink=expression.w;
         if(limb>3.5){
-          if(limb>4.5) posed.y=1.483+(posed.y-1.483)*blink;
+          // At conversation distance the merchant uses a separate face and hair rig.
+          if(blink<0.)posed=vec3(0.,1.39,0.);
+          if(limb>4.5 && blink>=0.) posed.y=1.483+(posed.y-1.483)*blink;
           mat2 nod=spin(0.047*sin(tick*1.57)-0.038+0.046*reach);
           posed.yz=nod*(posed.yz-vec2(1.39,0.))+vec2(1.39,0.);
           objectNormal.yz=nod*objectNormal.yz;
@@ -264,7 +267,7 @@ function cast(group,merchant,count,mat){
   const obj=new T.Object3D(),color=new T.Color()
   let n=0
   return {
-    place(x,z,yaw,size,id,t,stride,reach,wave,gaze){
+    place(x,z,yaw,size,id,t,stride,reach,wave,gaze,portrait=false){
       obj.position.set(x,.027,z)
       obj.rotation.y=yaw
       obj.scale.setScalar(size)
@@ -273,7 +276,7 @@ function cast(group,merchant,count,mat){
       const gait=sin(t*7.4)*stride
       const blink=max(.05,min(1,abs(t%4.73-1.8)*11))
       movement.setXYZW(n,gait,stride,reach,wave)
-      expression.setXYZW(n,t,.006*sin(t*2.67)+.025*gait*gait,gaze,blink)
+      expression.setXYZW(n,t,.006*sin(t*2.67)+.025*gait*gait,gaze,portrait?-1:blink)
       for(let j=0;j<4;j++){
         color.setHex(outfits[id][j])
         tint[j].setXYZ(n,color.r,color.g,color.b)
@@ -304,6 +307,7 @@ export function createCitizens(scene){
   group.name='Market square'
   scene.add(group)
   const mat=tailor(),stalls=cast(group,true,keepers.length,mat),people=cast(group,false,routes.length,mat)
+  let rosa
   const vendor={name:'洛莎',x:-6.6,z:14,y:1.50,yaw:PI/2}
   const crowd=routes.map(([,start,end,speed,phase])=>({
     pos:(end-start)*phase,dir:phase>.55?-1:1,angle:phase>.55?PI:0,wait:0,
@@ -313,6 +317,7 @@ export function createCitizens(scene){
     group.visible=!p || (abs(p.x)<51 && p.z>-60 && p.z<73 && p.y<24)
     if(!group.visible)return
     const delta=min(.1,max(0,dt))
+    let showRosa=false
     for(let i=0;i<keepers.length;i++){
       const [x,z,h]=keepers[i],yaw=x<0?PI*.5:-PI*.5
       const d=p?hypot(p.x-x,p.z-z):100
@@ -320,10 +325,18 @@ export function createCitizens(scene){
       const clock=t+i*2.31
       const interest=max(0,min(1,(5.6-d)*.46))
       const watch=p?interest*max(-.73,min(.73,atan2((z-p.z)*Math.sign(-x),abs(p.x-x)))):0
-      const wave=max(0,sin(clock*1.08))**3*interest
+      const detailed=i===0&&d<7.6
+      const wave=detailed&&cut?.merchant?0:max(0,sin(clock*1.08))**3*interest
       const reach=(.46+.33*sin(clock*1.69))*(1-wave*.83)
-      stalls.place(x,z,yaw,h,i,clock,0,reach,wave,watch+.12*sin(clock*.84))
+      const gaze=watch+.12*sin(clock*.84)
+      if(detailed){
+        showRosa=true
+        rosa??=createRosa(group)
+        rosa(t,cut,reach,gaze)
+      }
+      stalls.place(x,z,yaw,h,i,clock,0,reach,wave,gaze,detailed)
     }
+    if(rosa&&!showRosa)rosa(t,cut)
     stalls.done()
     for(let i=0;i<routes.length;i++){
       const [x,start,end,,phase]=routes[i],a=crowd[i],length=end-start

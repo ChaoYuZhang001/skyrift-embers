@@ -7,6 +7,7 @@ const integer = (v, high, low = 0) => Number.isFinite(v) ? clamp(Math.floor(v), 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
 const mira = { x: 3, z: 8, name: '弥拉', type: 'npc' }
 const luth = { x: -13, z: 12, name: '邮差阿洛', type: 'npc' }
+export const shoreStory={title:'镜汐庭',x:109,z:0,shore:true,lines:['水面映出弥拉儿时的家。窗台上，父亲正把一封信压在海螺下。', '海螺滚向南方，落进了沉钟殿。']}
 const shrines = [
   { x: -109, z: 0, name: '风息台', type: 'shrine' },
   { x: 109, z: 0, name: '镜汐庭', type: 'shrine' },
@@ -390,10 +391,13 @@ export function createAdventure(scene, callbacks = {}, save) {
     dirty = true
   }
 
-  function tale(p, title, ...lines) {
+  function tell(info) {
     sound('quest')
-    story({ title, lines, x:p.x, z:p.z })
+    story(info)
     dirty = true
+  }
+  function tale(p, title, ...lines) {
+    tell({title,lines,x:p.x,z:p.z})
   }
   function cleared() {
     if (area===2 && state.wave===1) {
@@ -412,7 +416,7 @@ export function createAdventure(scene, callbacks = {}, save) {
       tale(p, '风息台', '风从空荡的钟腹穿过，吹出了一段摇篮曲。', '曲子断在最后一拍。东方的镜汐庭，传来了应和的潮声。')
     } else if (index===1) {
       state.chapter = 3
-      tale(p, '镜汐庭', '水面映出弥拉儿时的家。窗台上，父亲正把一封信压在海螺下。', '海螺滚向南方，落进了沉钟殿。')
+      tell(shoreStory)
     } else {
       altars[2].visible = true
       state.runs++

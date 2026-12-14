@@ -336,6 +336,14 @@ export function createSound() {
         music.gain.setTargetAtTime(.82,t+.77,.31)
         break
       }
+      case 'shell':
+        wind(fx,t,1900,480,.067,.18,.006,.12)
+        note(fx,t,410,.108,.11,brass,.002,.11,96)
+        bell(fx,t+.019,88,.041,.79,.12)
+        break
+      case 'roll':
+        wind(fx,t,345,1720,.063,1.4,.27,.25,1.16)
+        break
       case 'seal':
         toll(fx, t, 62, 0.117)
         bell(fx, t + 0.17, 81, 0.066, 1.87, pan)

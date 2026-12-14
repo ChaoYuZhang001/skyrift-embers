@@ -6,6 +6,7 @@ import {createMarket} from './market.js'
 import {createChimes,arch,vendor,posts} from './chimes.js'
 import {createCurrent} from './current.js'
 import {createPad} from './pad.js'
+import {phrase} from './delivery.js'
 import {createNarration} from './narration.js'
 import {createOptics} from './optics.js'
 import {createTrial,entrance,drawHallMap} from './trial.js'
@@ -13,7 +14,7 @@ import {createHero} from './hero.js'
 import {createCity} from './city.js'
 import {createParty} from './party.js'
 import {world,onLand,zone} from './world.js'
-import {createAdventure} from './adventure.js'
+import {createAdventure,shoreStory} from './adventure.js'
 import {planner} from './route.js'
 import {createSound} from './sound.js'
 import {islands,gap,clearance,platform,summit,createFlight} from './skyways.js'
@@ -22,6 +23,8 @@ import {createOrrery} from './orrery.js'
 import {drawMap,names,selectDestination} from './atlas.js'
 import {get,set,decode,encode,valid} from './save.js'
 import {unpack,paintQR,transferLink} from './transfer.js'
+import {createSouth} from './south.js'
+import {createSanctuaries} from './sanctuaries.js'
 import {createCinema} from './cinema.js'
 import {createLanterns} from './lanterns.js'
 performance.mark('game-start')
@@ -174,7 +177,7 @@ const dial=createOrrery($('orrery'),play,(o,memory)=>{
 })
 function snapshot(){return {v:1,x:p.x,z:p.z,yaw,face:player.rotation.y,a:game.serialize(),chimes,wind,vault:((hall?.flags??data?.vault??0)&23)|(indoors?8:0),lit:lanterns.lit,stars:fly.stars,air:fly.flying?max(1,p.y):0}}
 function save(){
- if(loaded&&!freezeSave&&!set(snapshot()))toast('浏览器未能保存，请使用进度码')
+ if(loaded&&!freezeSave&&!cut?.replay&&!set(snapshot()))toast('浏览器未能保存，请使用进度码')
 }
 function respawn(){
  if(current?.active)finishCurrent()
@@ -197,22 +200,26 @@ function clearKeys(){
  keys.clear();held.clear();pulses.clear();stick.x=stick.y=0;stick.id=null;drag=null
  $('stick').firstChild.style.transform=''
 }
+const storyTime=()=>cut?.replay?cut.clock:elapsed
 function deliverLine(){
  const line=cut.lines[cut.index]
  showText($('dialogue').querySelector('span'),line)
- cut.until=elapsed+clamp(1.55+line.length*.195,4.1,13)
- narration.say(cut,options.voice&&options.sound)
+ cut.until=storyTime()+clamp(phrase(line).duration+1.17,4.1,18)
+ narration.say(cut,options.voice&&options.sound,storyTime)
 }
 function story(info){
- route=[];lock=false
+ if(!info.replay){
+   route=[];lock=false
+   hitPause=impact=0
+   autoYaw=null;speed=0;fall=dodge=0;p.y=fly.height
+ }
  if($('toast').classList.contains('shown')){
    deferred=$('toast').textContent
    $('toast').classList.remove('shown')
  }
- hitPause=impact=0
  if(!info.temple)cinema??=createCinema(scene)
- clearKeys();autoYaw=null;speed=0;fall=dodge=0;p.y=fly.height
- cut={...info,start:elapsed,focus:elapsed,index:0}
+ clearKeys()
+ cut={...info,start:elapsed,focus:elapsed,index:0,clock:elapsed}
  $('story').hidden=false;$('ui').hidden=true
  showText($('dialogue').querySelector('b'),info.title)
  deliverLine()
@@ -231,10 +238,11 @@ function next(skip=false){
    if(!cut.temple&&!cut.song)cinema.end()
    camera.fov=camera.aspect<1?70:63
    camera.updateProjectionMatrix()
-   cut=null;$('story').hidden=true;$('ui').hidden=false;save()
+   if(!cut.replay)save()
+   cut=null;$('story').hidden=true;$('ui').hidden=false
    if(deferred){toast(deferred);deferred=''}
  }else{
-   cut.focus=elapsed
+   cut.focus=storyTime()
    deliverLine();play('click')
  }
 }
@@ -242,6 +250,7 @@ $('skip').onclick=()=>next(true);$('dialogue').onclick=()=>next()
 $('story').onclick=e=>{if(e.target===$('story'))next()}
 const game=createAdventure(scene,{sound:play,toast,save,respawn,story},data?.a),s=game.state
 const lanterns=createLanterns(scene,data?.lit,toast,play)
+const sanctuaries=createSanctuaries(scene),south=createSouth(scene)
 const party=createParty(scene,$('party'),toast)
 const gatePresence=new T.Group()
 gatePresence.position.set(0,0,-44.9)
@@ -320,6 +329,7 @@ function menu(id=''){
    $('atlasInfo').textContent=s.questTitle+'　·　'+s.objective
  }
  if(id==='journal'){
+   $('memoryTrack').hidden=!!current?.active
    const flags=hall?.flags??data?.vault??0
    $('hallStatus').textContent=flags&16?'日冕祝福 · 伤害提升 10%':'王宫北门 · 封印 '+(flags&7)+' / 3'
    $('hallTrack').hidden=!!s.enemy||!!s.raceTime||fly.flying||!!fly.height
@@ -411,6 +421,10 @@ function chase(){
  $('ui').classList.add('current')
  play('takeoff')
 }
+function replay(){
+ if(!cut&&!panel&&!current?.active)story({...shoreStory,replay:true})
+}
+$('memoryTrack').onclick=()=>{menu();replay()}
 $('windTrack').onclick=()=>{menu();chase()}
 $('rush').onclick=()=>pulses.add('dodge')
 $('skyTrack').onclick=()=>{menu();depart(fly.next())}
@@ -473,6 +487,11 @@ $('acceptSave').onclick=()=>{
 }
 $('declineSave').onclick=()=>menu()
 function readLink(){
+ if(location.hash==='#memory'){
+   history.replaceState(null,'',location.pathname+location.search)
+   replay()
+   return
+ }
  if(location.hash==='#wind'){
    history.replaceState(null,'',location.pathname+location.search)
    if(!current?.active)chase()
@@ -563,6 +582,11 @@ document.addEventListener('visibilitychange',()=>{
 })
 for(const button of document.querySelectorAll('[data-action]')){
  const name=button.dataset.action
+ // Opening a dialogue on touch-down can send its synthesized click to the new overlay.
+ if(name==='interact'){
+   button.onclick=()=>pulses.add(name)
+   continue
+ }
  button.onpointerdown=e=>{button.setPointerCapture(e.pointerId);held.add(name);pulses.add(name)}
  button.onlostpointercapture=()=>held.delete(name)
  button.onclick=e=>{if(!e.detail)pulses.add(name)}
@@ -736,7 +760,7 @@ function cameraFrame(dt){
  else if(cut){
    if(cut.song)chimeScene.camera(elapsed,camera,pos,look)
    else if(cut.temple)hall.camera(cut,elapsed,camera,pos,look)
-   else cinema.frame(cut,elapsed,player,camera,pos,look)
+   else cinema.frame(cut,storyTime(),player,camera,pos,look,play)
  }else{
    cameraCombat+=((s.enemy?1:0)-cameraCombat)*(1-Math.exp(-dt*7))
    impact*=Math.exp(-dt*10)
@@ -762,7 +786,7 @@ function cameraFrame(dt){
    look.set(pos.x-sin(yaw)*cos(targetPitch)*10,pos.y-sin(targetPitch)*10,pos.z-cos(yaw)*cos(targetPitch)*10)
  }
  camera.position.copy(pos)
- camera.position.x+=shake*sin(elapsed*91);camera.position.y+=shake*.7*cos(elapsed*74)
+ if(!cut){camera.position.x+=shake*sin(elapsed*91);camera.position.y+=shake*.7*cos(elapsed*74)}
  camera.lookAt(look);camera.updateMatrixWorld()
 }
 function skyGuide(){
@@ -854,33 +878,44 @@ function frame(now){
    const heldTime=min(dt,hitPause);dt-=heldTime;hitPause-=heldTime
  }
  if(!panel){
-   elapsed+=dt
-   if(cut&&options.autoStory&&elapsed>=cut.until&&(!narration.active||elapsed>=cut.until+6))next()
-   if(!cut)simulate(dt)
-   else if(!indoors)game.act(cut,elapsed,dt,player)
-   hero.update(elapsed,dt,cut?{}:anim)
-   if(!cut||cut.temple||cut.song)player.visible=!cut
-   cameraFrame(dt)
-   if(indoors)hall.animate(dt,elapsed,cut,camera,p)
-   else{
-     populate()
-     market.update(elapsed,terrain.night)
-     citizens.update(elapsed,dt,terrain.night,p,!!cut)
-     if(gap(p,arch)<36||chimeScene)music().update(elapsed,p)
-     city.update(elapsed,dt,terrain.night)
+   if(cut?.replay)cut.clock+=dt
+   else elapsed+=dt
+   if(cut&&(options.autoStory||cut.replay)&&storyTime()>=cut.until&&(!narration.active||storyTime()>=cut.until+6))next()
+   if(p.z>35||cut?.shore||cut?.title==='沉钟殿'||cut?.title==='天穹余烬')south(storyTime(),terrain.night)
+   if(cut?.replay){
+     cameraFrame(dt)
+     sound.update(dt,2,false,0,0)
      terrain.update(elapsed,p,camera,options.period,platform(p.x,p.z))
-     landscape??=highlands(scene,islands)
-     landscape(elapsed,fly.stars,p)
-     lanterns.update(elapsed,terrain.night,p,s,!!cut)
-     skyGuide()
+   }else{
+     if(!cut)simulate(dt)
+     else if(!indoors)game.act(cut,elapsed,dt,player)
+     hero.update(elapsed,dt,cut?{}:anim)
+     if(!cut||cut.temple||cut.song)player.visible=!cut
+     cameraFrame(dt)
+     if(indoors)hall.animate(dt,elapsed,cut,camera,p)
+     else{
+       populate()
+       market.update(elapsed,terrain.night)
+       citizens.update(elapsed,dt,terrain.night,p,cut)
+       if(gap(p,arch)<36||chimeScene)music().update(elapsed,p)
+       city.update(elapsed,dt,terrain.night)
+       terrain.update(elapsed,p,camera,options.period,platform(p.x,p.z))
+       landscape??=highlands(scene,islands)
+       landscape(elapsed,fly.stars,p)
+       sanctuaries(elapsed,terrain.night,cut?.title?.includes('弥拉')?null:p)
+       lanterns.update(elapsed,terrain.night,p,s,!!cut)
+       skyGuide()
+     }
+     if(!cut&&now-lastHud>48){hud();lastHud=now}
+     sound.update(dt,indoors?8:fly.flying?7:fly.height?4+summit(p.x,p.z).id:zone(p.x,p.z),!!s.enemy,fly.glide,min(1,(current?.active?current.speed:fly.speed)/29))
+     if(elapsed-lastSave>4){save();lastSave=elapsed}
    }
-   if(!cut&&now-lastHud>48){hud();lastHud=now}
-   sound.update(dt,indoors?8:fly.flying?7:fly.height?4+summit(p.x,p.z).id:zone(p.x,p.z),!!s.enemy,fly.glide,min(1,(current?.active?current.speed:fly.speed)/29))
-   if(elapsed-lastSave>4){save();lastSave=elapsed}
  }
  party.update(dt,elapsed,indoors?gatePresence:player,indoors?{}:anim,{indoors,paused:!!panel||document.hidden,busy:!!cut||!!s.enemy||!!s.raceTime||!!current?.active})
  if(!loaded)performance.mark('first-submit')
- renderFrame(options.quality,indoors?.51:terrain.night,cut?camera.position.distanceTo(look):0,indoors?hall.scene:scene)
+ const memory=cinema?.memory
+ const inside=indoors&&!cut?.replay
+ renderFrame(options.quality,memory?.23:inside?.51:terrain.night,cut?camera.position.distanceTo(look):0,memory||(inside?hall.scene:scene))
  if(!loaded){
    loaded=true;$('intro').hidden=true;$('ui').hidden=false;hud()
    performance.mark('world-rendered')

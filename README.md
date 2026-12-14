@@ -1,6 +1,6 @@
 # 天穹余烬 · Skyrift Embers
 
-[在线游玩](https://chaoyuzhang001.github.io/skyrift-embers/) · [追踪烬光圣堂](https://chaoyuzhang001.github.io/skyrift-embers/#palace) · [前往果摊](https://chaoyuzhang001.github.io/skyrift-embers/#market) · [追逐星鳐](https://chaoyuzhang001.github.io/skyrift-embers/#wind) · v0.7.0
+[在线游玩](https://chaoyuzhang001.github.io/skyrift-embers/) · [追踪烬光圣堂](https://chaoyuzhang001.github.io/skyrift-embers/#palace) · [前往果摊](https://chaoyuzhang001.github.io/skyrift-embers/#market) · [追逐星鳐](https://chaoyuzhang001.github.io/skyrift-embers/#wind) · [窗台上的海螺](https://chaoyuzhang001.github.io/skyrift-embers/#memory) · v0.8.0
 
 一款在浏览器中实时渲染的原创第三人称动作 RPG。打开 [docs/index.html](docs/index.html) 即可从晨曦城开始游戏。需要支持 WebGL 2 的浏览器。音乐在首次操作后播放。
 
@@ -8,7 +8,9 @@
 
 自适应和精细模式在支持浮点渲染目标的设备上使用线性光照合成、高光扩散、接触阴影与剧情景深。流畅模式或不具备浮点渲染能力的设备直接绘制场景。王城的彩绘玻璃随夜色点亮。
 
-「设置」中可以开启剧情自动播放和本机中文朗读。朗读只选择本机可用的简体中文合成语音，设备没有合适语音时使用字幕。角色口型根据说话状态和估计节奏驱动。切换台词或跳过时停止朗读。
+「设置」中可以开启剧情自动播放和本机中文朗读。朗读只选择本机可用的简体中文合成语音，设备没有合适语音时使用字幕。弥拉、阿洛与洛莎的眼神、表情和口型跟随台词节奏，支持词边界事件的系统语音会校正时间。切换台词或跳过时停止朗读。
+
+击退镜汐庭的敌人后，可以看到父亲把海螺放上家书。窗台、手指、海面和螺壳均为实时三维场景，随剧情首次创建。通过「旅途记录」里的「窗台上的海螺」或直达链接也能单独回放，播放期间暂停本地旅程。轻触字幕或按回车继续，按 Esc 跳过。回放会自动走完两句对白，不会解锁章节或奖励。
 
 ## 旅程
 
@@ -83,6 +85,8 @@ node test/startup.mjs
 node test/gamepad.mjs
 node test/market.mjs
 node test/optics.mjs
+node test/portraits.mjs
+node test/memory.mjs
 node test/playthrough.mjs
 node test/flight.mjs
 node test/palace.mjs

@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {createMemory} from './memory.js'
 
 const {sin,cos,atan2,hypot,exp,PI,min,max}=Math
 const tau=2*PI, gold=0xffca57, pearl=0xfff0ae, ink=0x234465
@@ -15,6 +16,47 @@ function part(group,shape,material,x=0,y=0,z=0){
   m.position.set(x,y,z)
   group.add(m)
   return m
+}
+
+function stationery(){
+  const canvas=document.createElement('canvas')
+  canvas.width=896;canvas.height=600
+  const c=canvas.getContext('2d')
+  const wash=c.createRadialGradient(418,280,14,448,300,530)
+  wash.addColorStop(0,'#fff8db')
+  wash.addColorStop(.78,'#f7e4b6')
+  wash.addColorStop(1,'#d9a867')
+  c.fillStyle=wash;c.fillRect(0,0,896,600)
+  for(let i=0;i<6800;i++){
+    c.fillStyle=i%2?'#96674418':'#fffbe12c'
+    c.fillRect((31.7*i)%896,300+299*sin(i*73.46),2+3*cos(i),1.4)
+  }
+  c.strokeStyle='#ae764e'
+  c.lineWidth=3;c.strokeRect(23,24,850,552)
+  c.lineWidth=1;c.strokeRect(32,33,832,534)
+  for(let i=0;i<3;i++){
+    c.strokeStyle='#39758450';c.lineWidth=3
+    c.beginPath()
+    for(let x=52;x<655;x++)c.lineTo(x,484+20*i+6*sin(x*.074+i))
+    c.stroke()
+  }
+  c.font='55px KaiTi, STKaiti, "Kaiti SC", "Noto Serif CJK SC", serif'
+  c.fillStyle='#382537'
+  for(const [line,x,y] of [['弥拉，',71,126],['今天的风很好。',177,238],['去看看海吧。',176,344],['父亲',665,473]]){
+    let j=0
+    for(const symbol of line){
+      c.save()
+      c.translate(x+61*j,y+3.8*sin(7.9*j+y))
+      c.rotate(.041*sin(y+j*1.78));c.fillText(symbol,0,0)
+      c.restore();j++
+    }
+  }
+  c.strokeStyle='#a0332b';c.lineWidth=5;c.strokeRect(764,491,48,48)
+  c.fillStyle='#ac3b2e';c.font='34px KaiTi, serif';c.fillText('钟',771,527)
+  const tex=new T.CanvasTexture(canvas)
+  tex.colorSpace=T.SRGBColorSpace
+  tex.anisotropy=4
+  return new T.MeshStandardMaterial({map:tex,roughness:.9,side:T.DoubleSide,emissiveMap:tex,emissive:0x433424})
 }
 
 function keepsakes(root){
@@ -37,15 +79,7 @@ function keepsakes(root){
   part(flap,fold,metal(0xffd798,0),0,0,.008).scale.set(.96,.95,1)
   part(flap,new T.CircleGeometry(.091,20),metal(0xc32f33),0,-.307,.018)
   part(flap,new T.OctahedronGeometry(.042),goldLeaf,0,-.308,.029).scale.y=1.4
-  part(page,paper,metal(0xfffcdb,0)).scale.set(.87,1,1)
-  const stroke=new T.BoxGeometry(1,.016,.008)
-  const writing=metal(ink)
-  for(let j=0;j<4;j++){
-    for(let k=0;k<(j===3?3:6);k++){
-      const w=.044+.027*(1+cos(j*11+k*2))
-      part(page,stroke,writing,-.28+k*.109,.19-j*.074,.005).scale.x=w
-    }
-  }
+  part(page,paper,stationery()).scale.set(.87,1,1)
   const body=new T.LatheGeometry([
     [.71,-.66],[.74,-.59],[.62,-.52],[.54,-.41],[.46,-.07],
     [.44,.22],[.41,.35],[.32,.49],[.16,.56],[0,.56]
@@ -59,7 +93,7 @@ function keepsakes(root){
   }
   part(bell,new T.TorusGeometry(.151,.044,6,20),brass,0,.65,0)
   const clapper=part(bell,new T.SphereGeometry(.155,16,12),brass,0,-.72,0)
-  const ornament=new T.OctahedronGeometry(1)
+  const ornament=new T.OctahedronGeometry(1),writing=metal(ink)
   for(let j=0;j<16;j++){
     const a=j*PI/8
     const m=part(bell,ornament,j%2?goldLeaf:writing,.489*sin(a),-.081,.489*cos(a))
@@ -132,7 +166,7 @@ export function createCinema(scene){
     }
   }
 
-  let active=null, actor=null, saved=null
+  let active=null, actor=null, saved=null, shore, echoShell, memory=null, cue=0
   const paused=[]
   function end(){
     if(actor && saved){
@@ -140,7 +174,8 @@ export function createCinema(scene){
     }
     for(const obj of paused)obj.visible=true
     paused.length=0
-    actor=active=saved=null
+    actor=active=saved=memory=null
+    cue=0
     root.visible=false
   }
   function start(cut,player){
@@ -165,7 +200,7 @@ export function createCinema(scene){
     }
   }
 
-  function frame(cut,elapsed,player,camera,pos,look){
+  function frame(cut,elapsed,player,camera,pos,look,play){
     if(active!==cut)start(cut,player)
     const {x,z,title,index,lines}=cut, p=player.position
     const t=max(0,elapsed-cut.start), d=max(0,elapsed-cut.focus)
@@ -174,6 +209,21 @@ export function createCinema(scene){
     const narrow=max(0,min(1,(1.07-camera.aspect)*1.66))
     const portrait=1+narrow*.3, dawn=0xffdd73, tide=0x74ffff
     let lens=44
+    memory=null
+    glints.visible=true
+    if(echoShell)echoShell.visible=false
+    if(cut.shore){
+      shore??=createMemory()
+      if(!index||d<2.18){
+        memory=shore.scene
+        const lens=shore.frame(index,t,d,camera,pos,look)
+        if(camera.fov!==lens){camera.fov=lens;camera.updateProjectionMatrix()}
+        if(!index&&d>=1.61&&cue===0){play('shell');cue=1}
+        if(index&&d>=.29&&cue<2){play('roll');cue=2}
+        return
+      }
+      if(cue<3){play('seal');cue=3}
+    }
     envelope.visible=bell.visible=false
     for(const m of streams)m.visible=false
     for(const m of rings)m.visible=false
@@ -186,16 +236,17 @@ export function createCinema(scene){
       envelope.position.set(cx,cy+.018*size*sin(3*t),cz)
       envelope.rotation.set(-.15,a,.056*sin(t),'YXZ')
       envelope.scale.setScalar(size)
-      flap.rotation.x=-PI*opening
-      page.position.set(0,.54*smooth((opening-.45)/.55),.025)
+      flap.rotation.x=PI*opening
+      const pulled=smooth((opening-.45)/.55)
+      page.position.set(0,.578*pulled,.025+.025*pulled)
       flap.position.z=.04-.034*smooth((opening-.74)/.26)
     }
     const closure=title==='天穹余烬'
     const courier=title.includes('邮差')
     if(cut.merchant){
-      const angle=PI/2+(index?-.42+.21*u:.48-.32*u)
-      orbit(x,1.43,z,angle,(index?1.73-.23*u:2.47-.45*u)*portrait,1.84+.063*u,.065)
-      lens=42
+      const angle=PI/2+(index?-.33+.21*u:.4-.27*u)
+      orbit(x,index?1.49:1.405,z,angle,(index?1.22-.1*u:1.62-.35*u)*portrait,1.582+.038*u,(index?-.064:.096)*(1-narrow))
+      lens=index?33:38
     }else if(closure && index){
       const rise=ease(d*.33)
       pos.set(-9+19*rise,11+19*rise,25+18*rise)
@@ -225,13 +276,17 @@ export function createCinema(scene){
       }
     }else if(closure || courier || title.includes('弥拉')){
       const side=courier?-1:1
-      const angle=f+side*(.83-.22*u+drift+.35*max(0,1.65-gap))
-      orbit(x,1.35+.074*u,z,angle,(2.39-.56*u)*portrait,1.5+.098*u,side*.15*(1-narrow))
-      lens=43-3*u
+      const angle=f+side*((closure?.75:.55)-.28*u+drift+.12*max(0,1.65-gap))
+      const close=closure?0:smooth((d-1.6)/2.3)
+      const focus=closure?1.332:1.419+.039*u+.032*close+(courier?.029:0)
+      const distance=closure?1.73-.21*u:1.65-.36*u-.306*close
+      orbit(x,focus,z,angle,distance*portrait,1.56+.043*u,side*(.123-.058*close)*(1-narrow))
+      lens=closure?40:37-4*close
       if(closure){
         letter(x+.342*sin(f),1.046,z+.342*cos(f),f,.435,smooth(d*.74))
       }
-      sparks(x,.1,z,1.27,2.4,dawn,t,32)
+      if(closure)glints.visible=false
+      else sparks(x,.1,z,1.27,2.4,dawn,t,32)
     }else if(title.includes('失声者')){
       const angle=gap>.5?f:PI
       const rise=smooth(d*1.24)
@@ -255,6 +310,27 @@ export function createCinema(scene){
       }
       echo(x,.14,z,7,0xff606c,t)
       sparks(x,.1,z,2.9,6.5,0xffa046,t,96)
+    }else if(cut.shore){
+      const since=d-2.18, rise=ease(since*.72)
+      if(!echoShell){
+        echoShell=shore.shell.clone()
+        root.add(echoShell)
+      }
+      const fall=1-smooth(since/1.19)
+      const altitude=2.17+9.6*fall
+      echoShell.visible=fall>0
+      echoShell.position.set(-1.5*fall,altitude,100-3.2*fall)
+      echoShell.rotation.z=2.35-since*4
+      echoShell.scale.setScalar(2+10*fall)
+      pos.set(-6+7*rise,10.8-6.9*rise,75+8.3*rise)
+      look.set(0,5.91+.29*rise,102)
+      lens=45-3*rise
+      spiral(0,.2,100,12,3.73,0xffa373,since)
+      sparks(0,.2,100,6,12,0xffdd84,since)
+      if(!fall){
+        if(cue<4){play('note0');cue=4}
+        echo(0,2.21,100,7,pearl,since-1.19)
+      }
     }else if(title==='风息台' || title==='镜汐庭'){
       const west=x<0, sign=west?1:-1, c=west?dawn:tide
       if(!index){
@@ -284,11 +360,12 @@ export function createCinema(scene){
     }else if(title==='沉钟殿'){
       const a=PI+(index?-.21+.33*u:.65-.44*u)
       const cz=z-2.7
-      orbit(x,1.79,cz,a,(index?3.67-.41*u:6.4-2*u)*portrait,index?1.79:2.77-.9*u)
+      orbit(x,index?2.142:1.79,cz,a,(index?2.5-.36*u:6.4-2*u)*portrait,index?2.17:2.77-.9*u)
       letter(x,1.41+.23*u,cz,PI,1.13,index?1:smooth(d*.54))
       echo(x,.105,cz,4,dawn,t)
-      sparks(x,.09,cz,1.17,3.31,pearl,t,56)
-      lens=index?38:44
+      if(index)glints.visible=false
+      else sparks(x,.09,cz,1.17,3.31,pearl,t,56)
+      lens=index?32+7*narrow:44
     }else{
       // The shard is consumed before its line appears. Hold on its last light.
       const a=f+.96-.36*u+drift
@@ -309,5 +386,5 @@ export function createCinema(scene){
     lens+=narrow*9
     if(camera.fov!==lens){camera.fov=lens;camera.updateProjectionMatrix()}
   }
-  return {frame,end}
+  return {frame,end,get memory(){return memory}}
 }
