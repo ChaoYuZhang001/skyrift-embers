@@ -21,7 +21,7 @@ function part(group,shape,material,x=0,y=0,z=0){
 function stationery(){
   const canvas=document.createElement('canvas')
   canvas.width=896;canvas.height=600
-  const c=canvas.getContext('2d')
+  const c=canvas.getContext('2d',{willReadFrequently:true})
   const wash=c.createRadialGradient(418,280,14,448,300,530)
   wash.addColorStop(0,'#fff8db')
   wash.addColorStop(.78,'#f7e4b6')

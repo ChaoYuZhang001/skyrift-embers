@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {prepareHud} from './hud-art.js'
 import {createElement,Map as MapIcon,Users,BookOpen,Volume2,VolumeX,Settings,Wind,Sparkles,Feather,ChevronsUp,WandSparkles,SkipForward,ChevronDown,X,Maximize,Home,ArrowLeftRight,Copy,Download,Orbit,Plus,MessageCircle,Compass,ChevronsDown,PlaneLanding,Sun,Moon,Star} from 'lucide'
 import {BellRing,RotateCcw} from 'lucide'
 import {createCitizens} from './citizens.js'
@@ -82,8 +83,14 @@ if(!gl){
  $('intro').querySelector('span').textContent='无法启动 WebGL 2，请检查浏览器的硬件加速设置。'
  throw Error('WebGL 2 unavailable')
 }
-const renderer=new T.WebGLRenderer({canvas,context:gl,antialias:true})
 const camera=new T.PerspectiveCamera(63,1,.07,570),scene=new T.Scene()
+// Let the browser bring up the GPU while we build the first view on the CPU.
+prepareHud()
+const terrain=world(scene,coarse)
+performance.mark('terrain-ready')
+const city=createCity(scene),hero=createHero(),player=hero.root
+performance.mark('city-ready')
+const renderer=new T.WebGLRenderer({canvas,context:gl,antialias:true})
 renderer.shadowMap.enabled=true
 renderer.shadowMap.type=T.PCFShadowMap
 const renderFrame=createOptics(renderer,scene,camera,coarse)
@@ -99,12 +106,8 @@ function resize(){
 addEventListener('resize',resize);resize()
 performance.mark('renderer-ready')
 renderFrame.prepare(options.quality)
-const terrain=world(scene,coarse)
-performance.mark('terrain-ready')
 renderer.compile(scene,camera)
 performance.mark('compile-terrain')
-const city=createCity(scene),hero=createHero(),player=hero.root
-performance.mark('city-ready')
 scene.add(player)
 if(location.hash==='#regatta'){
  renderer.setRenderTarget(null)

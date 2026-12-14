@@ -7,7 +7,7 @@ export function selectDestination(canvas,event){
 }
 const names=['晨曦城','风息台','镜汐庭','沉钟殿']
 export function drawMap(canvas,player,yaw,state,friend,full=false){
- const ctx=canvas.getContext('2d'),n=canvas.width,s=n/2
+ const ctx=canvas.getContext('2d',{willReadFrequently:true}),n=canvas.width,s=n/2
  ctx.clearRect(0,0,n,n)
  const k=full?scale:player.y>3?1.19:3.14,xx=full?0:player.x,zz=full?0:player.z
  const X=x=>s+(x-xx)*k,Z=z=>s+(z-zz)*k

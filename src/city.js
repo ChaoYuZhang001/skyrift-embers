@@ -80,7 +80,7 @@ function masonryMap() {
   if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
   canvas.width = 1024; canvas.height = 512;
-  const ctx = canvas.getContext('2d');
+  const ctx = canvas.getContext('2d',{willReadFrequently:true});
   let seed = 68421;
   const rand = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296);
   ctx.fillStyle = '#9693a1';
@@ -122,7 +122,7 @@ function masonryMap() {
   ctx.restore();
   const grain=document.createElement('canvas');
   grain.width=grain.height=128;
-  const pen=grain.getContext('2d'),pixels=pen.createImageData(128,128);
+  const pen=grain.getContext('2d',{willReadFrequently:true}),pixels=pen.createImageData(128,128);
   for(let i=0;i<pixels.data.length;i+=4){
     pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=rand()*255;
     pixels.data[i+3]=21;
@@ -141,7 +141,7 @@ function windowMap() {
   if (typeof document === 'undefined') return null;
   const canvas=document.createElement('canvas');
   canvas.width=128;canvas.height=512;
-  const c=canvas.getContext('2d');
+  const c=canvas.getContext('2d',{willReadFrequently:true});
   const light=c.createLinearGradient(0,0,128,0);
   for(const [step,tone] of [[0,'#4265a5'],[.17,'#badcff'],[.5,'#fff8c1'],[.83,'#badcff'],[1,'#4265a5']])
     light.addColorStop(step,tone);

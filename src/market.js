@@ -14,7 +14,7 @@ function glowMap(){
   if(typeof document==='undefined')return null
   const canvas=document.createElement('canvas')
   canvas.width=canvas.height=64
-  const c=canvas.getContext('2d'),g=c.createRadialGradient(32,32,0,32,32,32)
+  const c=canvas.getContext('2d',{willReadFrequently:true}),g=c.createRadialGradient(32,32,0,32,32,32)
   g.addColorStop(0,'#fff0c6')
   g.addColorStop(.16,'#ffc459b9')
   g.addColorStop(.53,'#f7812426')

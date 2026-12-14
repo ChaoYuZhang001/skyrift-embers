@@ -292,7 +292,7 @@ export function createTrial(game,hooks,checkpoint){
 }
 
 export function drawHallMap(canvas,p,yaw,state,stage,full=false){
- const ctx=canvas.getContext('2d'),n=canvas.width,r=n/2,k=n/(full?76:48)
+ const ctx=canvas.getContext('2d',{willReadFrequently:true}),n=canvas.width,r=n/2,k=n/(full?76:48)
  const X=x=>r+(x-(full?0:p.x))*k,Z=z=>r+(z-(full?0:p.z))*k
  ctx.clearRect(0,0,n,n)
  ctx.save()

@@ -50,7 +50,7 @@ function companion() {
   const canvas = document.createElement('canvas')
   canvas.width = 512
   canvas.height = 128
-  const ctx = canvas.getContext('2d')
+  const ctx = canvas.getContext('2d',{willReadFrequently:true})
   const tex = new THREE.CanvasTexture(canvas)
   tex.colorSpace = THREE.SRGBColorSpace
   const flag = new THREE.Sprite(new THREE.SpriteMaterial({

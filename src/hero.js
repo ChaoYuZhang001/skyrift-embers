@@ -140,7 +140,7 @@ function portrait() {
   if (typeof document === 'undefined') return {map:null}
   const canvas = document.createElement('canvas')
   canvas.width = canvas.height = 384
-  const c = canvas.getContext('2d')
+  const c = canvas.getContext('2d',{willReadFrequently:true})
   const map = new T.CanvasTexture(canvas)
   map.colorSpace = T.SRGBColorSpace
   const fill = (d,color) => {
@@ -534,7 +534,7 @@ function brocade() {
   const canvas = document.createElement('canvas')
   canvas.width = 512
   canvas.height = 1024
-  const ctx = canvas.getContext('2d')
+  const ctx = canvas.getContext('2d',{willReadFrequently:true})
   const shade = ctx.createLinearGradient(0,0,0,1024)
   shade.addColorStop(0,'#840628')
   shade.addColorStop(.28,'#f62232')

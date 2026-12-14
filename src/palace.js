@@ -8,7 +8,7 @@ function texture(w,h,paint) {
   if(typeof document==='undefined')return null
   const canvas=document.createElement('canvas')
   canvas.width=w;canvas.height=h
-  const ctx=canvas.getContext('2d',{willReadFrequently:paint===paving})
+  const ctx=canvas.getContext('2d',{willReadFrequently:true})
   paint(ctx,w,h)
   const map=new T.CanvasTexture(canvas)
   map.colorSpace=T.SRGBColorSpace
@@ -144,7 +144,7 @@ function paving(ctx,w,h) {
   }
   const noise=document.createElement('canvas')
   noise.width=noise.height=128
-  const grain=noise.getContext('2d')
+  const grain=noise.getContext('2d',{willReadFrequently:true})
   const p=grain.createImageData(128,128)
   for(let i=0;i<p.data.length;i+=4) {
     p.data[i]=p.data[i+1]=p.data[i+2]=rand()*255

@@ -130,7 +130,7 @@ function coast(scene){
 function wood(){
   const canvas=document.createElement('canvas')
   canvas.width=1024;canvas.height=512
-  const c=canvas.getContext('2d')
+  const c=canvas.getContext('2d',{willReadFrequently:true})
   c.fillStyle='#904527'
   c.fillRect(0,0,1024,512)
   for(let i=0;i<2600;i++){

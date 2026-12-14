@@ -1,6 +1,6 @@
 # 天穹余烬 · Skyrift Embers
 
-[在线游玩](https://chaoyuzhang001.github.io/skyrift-embers/) · [追踪烬光圣堂](https://chaoyuzhang001.github.io/skyrift-embers/#palace) · [前往果摊](https://chaoyuzhang001.github.io/skyrift-embers/#market) · [追逐星鳐](https://chaoyuzhang001.github.io/skyrift-embers/#wind) · [窗台上的海螺](https://chaoyuzhang001.github.io/skyrift-embers/#memory) · [沉钟试炼](https://chaoyuzhang001.github.io/skyrift-embers/#dusk) · [雨中暮色](https://chaoyuzhang001.github.io/skyrift-embers/#rain) · [晨曦杯](https://chaoyuzhang001.github.io/skyrift-embers/#regatta) · v0.11.0
+[在线游玩](https://chaoyuzhang001.github.io/skyrift-embers/) · [追踪烬光圣堂](https://chaoyuzhang001.github.io/skyrift-embers/#palace) · [前往果摊](https://chaoyuzhang001.github.io/skyrift-embers/#market) · [追逐星鳐](https://chaoyuzhang001.github.io/skyrift-embers/#wind) · [窗台上的海螺](https://chaoyuzhang001.github.io/skyrift-embers/#memory) · [沉钟试炼](https://chaoyuzhang001.github.io/skyrift-embers/#dusk) · [雨中暮色](https://chaoyuzhang001.github.io/skyrift-embers/#rain) · [晨曦杯](https://chaoyuzhang001.github.io/skyrift-embers/#regatta) · v0.12.0
 
 一款在浏览器中实时渲染的原创第三人称动作 RPG。打开 [docs/index.html](docs/index.html) 即可从晨曦城开始游戏。需要支持 WebGL 2 的浏览器。音乐在首次操作后播放。
 
@@ -105,6 +105,7 @@ node test/regatta.mjs
 node test/regatta-pad.mjs
 node test/current.mjs
 node test/startup.mjs
+node test/cold.mjs
 node test/gamepad.mjs
 node test/market.mjs
 node test/optics.mjs
@@ -125,6 +126,7 @@ node test/perf.mjs
 
 构建将 Three.js、界面、音效、场景与许可说明内联至一个 HTML 文件。GitHub Pages 的发布源为 main 分支的 /docs 目录。源码根目录的 index.html 是构建模板。
 
+- 冷启动测试每次启动全新的 Chrome 进程，默认测两次。传入多个本地 HTML 路径可以交替对照，也可用 `TEST_URL` 测 Pages 的普通入口。记录提交第一帧的时间、首次观察到 GPU 完成该帧的时间、前 66 帧中最长的相邻帧间隔，以及按住 W 后首次观察到任务距离缩短的时间。GPU 完成标记无法代替屏幕实际显示时间。结果受设备和网络影响。
 - 逻辑测试涵盖主线、重复挑战、成长、送信、收集、存档迁移与岛屿间的可通行路线。
 - 浏览器测试检查桌面与触屏尺寸的真实 WebGL 像素变化、输入、剧情、读档、网络请求和完整主线。
 - 集市测试覆盖对话、错误音符、重听、跨端接续、两段触控复奏和奖励持久化。标准手柄使用模拟输入检查，实体手柄尚待验证。
