@@ -53,6 +53,26 @@ async function inspect(mode,url){
    // Eliminate random variations and hold the same animation frame on each path.
    let seed=1414
    Math.random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296)
+   if(mode==='late'){
+     const take=Object.getOwnPropertyDescriptor(window,'takeFirstScene')
+     if(!take)Object.defineProperty(window,'takeFirstScene',{configurable:true,set(original){
+       Object.defineProperty(window,'takeFirstScene',{configurable:true,value:async()=>{
+         await new Promise(r=>setTimeout(r,275))
+         return original()
+       }})
+     }})
+     const Native=window.Worker
+     window.Worker=class extends Native{
+       constructor(...args){
+         super(...args)
+         this.addEventListener('message',e=>{
+           if(e.data==='started')return
+           e.stopImmediatePropagation()
+           setTimeout(()=>this.onmessage?.(e),140)
+         })
+       }
+     }
+   }
    if(mode==='deny')window.Worker=class{constructor(){throw new DOMException('Unavailable')}}
    if(mode==='stalled')window.Worker=class{postMessage(){}terminate(){window.terminated=true}}
    if(mode==='unavailable'){
@@ -73,7 +93,7 @@ async function inspect(mode,url){
    await page.waitForFunction(()=>performance.getEntriesByName('world-interactive').length>0)
    const marks=await page.evaluate(()=>Object.fromEntries(performance.getEntriesByType('mark').map(e=>[e.name,Math.round(e.startTime)])))
    const shot=PNG.sync.read(await page.screenshot({path:'test-results/boot-'+mode+'.png'}))
-   if(mode==='worker')assert.ok('ground-worker' in marks&&'visitor-worker' in marks)
+   if(mode==='worker'||mode==='late')assert.ok('ground-worker' in marks&&'visitor-worker' in marks,JSON.stringify(marks))
    if(mode==='deny'||mode==='stalled')assert.ok('ground-local' in marks)
    if(mode==='stalled')assert.ok(await page.evaluate(()=>window.terminated))
    await page.evaluate(()=>window.release=true)
@@ -88,7 +108,7 @@ async function inspect(mode,url){
 }
 try{
  const first=await inspect('worker',base)
- const cases=[['deny',base],['stalled',base]]
+ const cases=[['late',base],['deny',base],['stalled',base]]
  if(process.argv[2])cases.push(['previous',pathToFileURL(resolve(process.argv[2])).href])
  for(const [mode,url] of cases){
    const frame=await inspect(mode,url)

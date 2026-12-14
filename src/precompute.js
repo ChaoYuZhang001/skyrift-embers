@@ -10,7 +10,6 @@ function precompute(){
     performance.mark('context-request')
     canvas.getContext('webgl2',{antialias:true,alpha:false,powerPreference:'high-performance'})
     performance.mark('context-ready')
-    if(finish)timer=setTimeout(()=>settle(),90)
   }
   function settle(value){
     if(!finish)return
@@ -43,6 +42,9 @@ function precompute(){
     if(!requested&&finish)await Promise.race([ready,new Promise(resolve=>setTimeout(resolve,50))])
     clearTimeout(backup)
     context()
+    // Network transfer and parsing may outlast the job. Only cap the time
+    // actually spent waiting once the engine is ready to consume the data.
+    if(finish)timer=setTimeout(()=>settle(),100)
     await ready
     const value=result
     result=null
