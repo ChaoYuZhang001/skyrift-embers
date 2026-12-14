@@ -59,7 +59,7 @@ export function landingSpot(p,walls,range=12){
 export function createFlight(p,player,walls,play,toast,save,data){
  let air=!!data?.air,spread=air?1:0,bank=0,boost=0,boostDelay=0,velocity=0
  let floor=platform(p.x,p.z)??0,goal=null,descent=null,altitude=air?data.air:floor
- let stars=data?.stars??0,border=false
+ let stars=data?.stars??0,border=false,blessed=data?.wind>=3
  p.y=air?Math.max(altitude,clearance(p.x,p.z)):floor
  function reset(){
    air=border=false;goal=descent=null
@@ -96,7 +96,7 @@ export function createFlight(p,player,walls,play,toast,save,data){
    if(rise)descent=null
    boostDelay=Math.max(0,boostDelay-dt);boost=Math.max(0,boost-dt)
    if(dash&&!boostDelay&&!descent){
-     boost=.82;boostDelay=stars===7?1.65:2.8;play('soar')
+     boost=.82;boostDelay=(stars===7?1.65:2.8)-(blessed?.5:0);play('soar')
    }
    if(goal&&gap(p,goal)<2.25)land()
    if(descent){
@@ -136,6 +136,13 @@ export function createFlight(p,player,walls,play,toast,save,data){
  }
  return {
    reset,takeoff,land,steer,move,next,
+   bless(){blessed=true},
+   release(y){
+     goal=descent=null
+     air=true
+     velocity=bank=boost=boostDelay=0
+     altitude=Math.max(13,Math.min(98,y))
+   },
    align(id){stars|=1<<id;save()},
    animate(dt){
      spread=Math.max(0,Math.min(1,spread+(air&&(!descent||p.y>descent.y+2)?1:-1)*dt*2.45))

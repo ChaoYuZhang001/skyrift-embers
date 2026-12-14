@@ -11,6 +11,7 @@ export function valid(d){
  if(d?.v!==1 || !a || ![d.x,d.z,d.yaw,d.face].every(Number.isFinite))return false
  const {vault=0,air=0}=d
  if(!Number.isInteger(vault)||vault<0||vault>31||!Number.isFinite(air))return false
+ if(d.wind!==undefined&&(!Number.isInteger(d.wind)||d.wind<0||d.wind>7))return false
  if(d.chimes!==undefined&&(!Number.isInteger(d.chimes)||d.chimes<0||d.chimes>3))return false
  const stage=vault&7,inside=!!(vault&8),won=!!(vault&16)
  // Victory survives a rematch at stage 3 and leaving the hall at either stage.

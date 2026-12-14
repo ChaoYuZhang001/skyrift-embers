@@ -4,6 +4,7 @@ import {BellRing,RotateCcw} from 'lucide'
 import {createCitizens} from './citizens.js'
 import {createMarket} from './market.js'
 import {createChimes,arch,vendor,posts} from './chimes.js'
+import {createCurrent} from './current.js'
 import {createPad} from './pad.js'
 import {createNarration} from './narration.js'
 import {createOptics} from './optics.js'
@@ -15,7 +16,7 @@ import {world,onLand,zone} from './world.js'
 import {createAdventure} from './adventure.js'
 import {planner} from './route.js'
 import {createSound} from './sound.js'
-import {islands,gap,platform,summit,createFlight} from './skyways.js'
+import {islands,gap,clearance,platform,summit,createFlight} from './skyways.js'
 import {highlands} from './highlands.js'
 import {createOrrery} from './orrery.js'
 import {drawMap,names,selectDestination} from './atlas.js'
@@ -161,7 +162,8 @@ const keys=new Set(),pulses=new Set(),held=new Set(),stick={x:0,y:0,id:null}
 let drag=null,speed=0,travel=0,anim={}
 let cameraCombat=0,impact=0,hitPause=0,input
 const pad=createPad({menu,trace,next,depart,note:playNote,action:id=>pulses.add(id),unlock:()=>sound.unlock()})
-let cinema,landscape,hall
+let cinema,landscape,hall,current
+let wind=data?.wind??0
 let indoors=false,trackingHall=false
 const fly=createFlight(p,player,walls,play,toast,save,data)
 const dial=createOrrery($('orrery'),play,(o,memory)=>{
@@ -170,11 +172,12 @@ const dial=createOrrery($('orrery'),play,(o,memory)=>{
  story({title:o.name+' · 星盘',lines:[memory,...(fly.stars===7?['星图已合。风里，传来一双金翼舒展的声音。']:[])],x:o.x,z:o.z,alt:o.y})
  if(fly.stars===7)toast('获得鎏金羽翼 · 飞行更快，冲刺冷却缩短')
 })
-function snapshot(){return {v:1,x:p.x,z:p.z,yaw,face:player.rotation.y,a:game.serialize(),chimes,vault:((hall?.flags??data?.vault??0)&23)|(indoors?8:0),lit:lanterns.lit,stars:fly.stars,air:fly.flying?max(1,p.y):0}}
+function snapshot(){return {v:1,x:p.x,z:p.z,yaw,face:player.rotation.y,a:game.serialize(),chimes,wind,vault:((hall?.flags??data?.vault??0)&23)|(indoors?8:0),lit:lanterns.lit,stars:fly.stars,air:fly.flying?max(1,p.y):0}}
 function save(){
  if(loaded&&!freezeSave&&!set(snapshot()))toast('浏览器未能保存，请使用进度码')
 }
 function respawn(){
+ if(current?.active)finishCurrent()
  if(indoors)leaveHall()
  trackingApples=trackingHall=false
  route=[];lock=false
@@ -277,7 +280,15 @@ function changeRoom(enter,restore=false){
 }
 function leaveHall(){changeRoom(false)}
 if(data?.vault&8)changeRoom(true,true)
-renderer.compile(scene,camera)
+else {
+ populate()
+ landscape=highlands(scene,islands)
+ landscape(0,fly.stars,p)
+}
+renderer.compile(indoors?hall.scene:scene,camera)
+// Resolve shader status before drawing, while the GPU queue is still short.
+for(const program of renderer.info.programs)program.getUniforms()
+performance.mark('programs-ready')
 renderer.setRenderTarget(null)
 performance.mark('systems-ready')
 const menus={orrery:'星盘',atlas:'浮光王域',talents:'旅者天赋',journal:'旅途记录',party:'同行',settings:'设置',incoming:'接续旅程'}
@@ -316,6 +327,9 @@ function menu(id=''){
    $('appleStatus').textContent=['晨曦城 · 洛莎的果摊','东桥 · 复奏风铃','与洛莎交谈','回风 · 完美闪避冷却缩短 3 秒'][chimes]
    $('appleTrack').hidden=chimes===3||indoors||!!s.enemy||!!s.raceTime||fly.flying||!!fly.height
    $('appleTrack').lastChild.textContent=trackingApples?'取消追踪':'追踪'
+   $('windStatus').textContent=wind?'最佳 '+wind+' / 7'+(wind>=3?' · 长风祝福':' · 点亮三环'):'随星鳐穿越七环 · 点亮三环'
+   $('windTrack').hidden=indoors||!!s.enemy||!!s.raceTime
+   $('windTrack').lastChild.textContent=current?.active?'退出':wind?'再战':'启程'
    $('skyStatus').textContent=fly.stars===7?'鎏金羽翼 · 已获得':'星盘　'+fly.count+' / 3　·　'+fly.next().name
    $('skyTrack').hidden=indoors||fly.stars===7||!!s.enemy||!!s.raceTime
    $('nightStatus').textContent=lanterns.lit===3?'三灯重明 · 已获得引路星':('晨曦城 · '+(lanterns.available?'星夜':'入夜后可追踪')+'　'+lanterns.lit+' / 3')
@@ -368,6 +382,37 @@ $('hallTrack').onclick=()=>{
    trace()
  }
 }
+function finishCurrent(score){
+ if(!current?.active)return
+ current.exit()
+ p.y=max(p.y,clearance(p.x,p.z))
+ fly.release(p.y)
+ yaw=player.rotation.y
+ $('rush').hidden=true
+ $('ui').classList.remove('current','ready')
+ clearKeys()
+ if(score!==undefined){
+   const reward=score>=3&&wind<3
+   wind=max(wind,score)
+   if(reward){game.gain(120);fly.bless()}
+   toast('点亮 '+score+' / 7　·　'+(reward?'获得长风祝福与 120 经验':score>=3?'长风相伴':'在旅途记录中重新挑战'))
+ }
+ save()
+}
+function chase(){
+ if(indoors||s.enemy||s.raceTime||panel||cut){toast('请在户外空闲时追逐星鳐');return}
+ if(current?.active){finishCurrent();return}
+ trackingApples=trackingHall=false
+ if(lanterns.tracking)lanterns.toggle()
+ clearKeys();route=[];autoYaw=null;lock=false;fall=dodge=speed=0
+ fly.release(p.y)
+ current??=createCurrent(scene,play)
+ current.enter(p)
+ $('ui').classList.add('current')
+ play('takeoff')
+}
+$('windTrack').onclick=()=>{menu();chase()}
+$('rush').onclick=()=>pulses.add('dodge')
 $('skyTrack').onclick=()=>{menu();depart(fly.next())}
 $('nightTrack').onclick=()=>{
  trackingApples=trackingHall=false;route=[];autoYaw=null;lanterns.toggle();menu()
@@ -428,6 +473,11 @@ $('acceptSave').onclick=()=>{
 }
 $('declineSave').onclick=()=>menu()
 function readLink(){
+ if(location.hash==='#wind'){
+   history.replaceState(null,'',location.pathname+location.search)
+   if(!current?.active)chase()
+   return
+ }
  if(location.hash==='#market'){
    history.replaceState(null,'',location.pathname+location.search)
    if(!cut&&!panel&&!indoors&&!s.enemy&&!s.raceTime&&!fly.flying&&!fly.height&&chimes<3)trackApples(true)
@@ -451,6 +501,7 @@ function readLink(){
 }
 addEventListener('hashchange',readLink)
 function depart(target){
+ if(current?.active){finishCurrent();if(!target)return}
  if(indoors)return
  trackingApples=trackingHall=false
  if(s.enemy||s.raceTime){toast('挑战中无法起飞');return}
@@ -461,6 +512,7 @@ function depart(target){
  else fly.takeoff()
 }
 function trace(){
+ if(current?.active){finishCurrent();return}
  if(fly.flying||fly.height){
    if(!fly.flying&&gap(p,fly.next())<3.5){pulses.add('interact');return}
    depart(fly.next())
@@ -540,7 +592,7 @@ canvas.onpointermove=e=>{
 }
 canvas.onpointerup=e=>{
  if(!drag||drag.id!==e.pointerId)return
- if(drag.total<7&&performance.now()-drag.start<420)pulses.add(drag.button===2?'dodge':'attack')
+ if(drag.total<7&&performance.now()-drag.start<420)pulses.add(current?.active||drag.button===2?'dodge':'attack')
  drag=null
 }
 canvas.onlostpointercapture=()=>drag=null
@@ -571,6 +623,16 @@ function walk(dx,dz){
 }
 function down(k){return keys.has(k)?1:0}
 function simulate(dt){
+ if(current?.active){
+   if(pulses.has('flight')||pulses.has('attack')){finishCurrent();return}
+   const score=current.update(dt,player,pulses.has('dodge'))
+   pulses.clear()
+   yaw=player.rotation.y
+   game.update(dt,elapsed,player,{})
+   anim={...fly.animate(dt),bank:current.bank,speed:0}
+   if(score!==undefined)finishCurrent(score)
+   return
+ }
  let x=down('KeyD')-down('KeyA')+stick.x+input.x,y=down('KeyS')-down('KeyW')+stick.y+input.y
  const steering=down('ArrowLeft')-down('ArrowRight')-1.23*input.rx*options.sensitivity
  if(steering){autoYaw=null;lock=false}
@@ -670,7 +732,8 @@ function simulate(dt){
 const pivot=new T.Vector3(),pos=new T.Vector3(),look=new T.Vector3(),aim=new T.Vector3()
 function cameraFrame(dt){
  shake*=Math.exp(-dt*9)
- if(cut){
+ if(current?.active)current.camera(pos,look,p,camera.aspect<.85)
+ else if(cut){
    if(cut.song)chimeScene.camera(elapsed,camera,pos,look)
    else if(cut.temple)hall.camera(cut,elapsed,camera,pos,look)
    else cinema.frame(cut,elapsed,player,camera,pos,look)
@@ -704,6 +767,7 @@ function cameraFrame(dt){
 }
 function skyGuide(){
  s.stars=fly.stars
+ if(current?.active){current.guide(s);return}
  if(!fly.flying&&!fly.height){
    if(s.enemy||s.raceTime){trackingApples=trackingHall=false;return}
    appleGuide()
@@ -735,14 +799,22 @@ function aerialControls(){
  }
  if(airUI){
    showText($('altimeter').querySelector('span'),Math.round(p.y)+' m')
-   showText($('altimeter').querySelector('em'),Math.round(fly.speed)+' m/s')
+   showText($('altimeter').querySelector('em'),Math.round(current?.active?current.speed:fly.speed)+' m/s')
+   if(current?.active){
+     $('rush').hidden=!current.canDash
+     $('ui').classList.toggle('ready',current.canDash)
+     showText($('distance'),current.distance?current.distance+' m':'')
+   }
+   const land=document.querySelector('[data-action=attack]')
+   const title=current?.active?'退出追逐  V':'降落  V'
+   if(land.title!==title){land.title=title;land.setAttribute('aria-label',title)}
  }
  document.querySelector('[data-action=dodge]').style.opacity=airUI&&fly.cooldown?.55:1
 }
 const action=$('action'),marker=$('marker'),enemy=$('enemy'),skill=document.querySelector('[data-action=skill] span')
 function hud(){
  aerialControls()
- const hint=fly.goal?'停止飞行导航':fly.flying||fly.height?'追踪星图':'追踪目标  T'
+ const hint=current?.active?'退出追逐  T':fly.goal?'停止飞行导航':fly.flying||fly.height?'追踪星图':'追踪目标  T'
  if($('trace').title!==hint){$('trace').title=hint;$('trace').setAttribute('aria-label',hint)}
  $('trace').classList.toggle('tracking',route.length>0||lock||!!fly.goal)
  showText($('area'),indoors?'烬光圣堂':summit(p.x,p.z)?.name||(fly.flying?'云上航道':names[zone(p.x,p.z)]))
@@ -791,24 +863,22 @@ function frame(now){
    cameraFrame(dt)
    if(indoors)hall.animate(dt,elapsed,cut,camera,p)
    else{
-     if(loaded){
-       populate()
-       market.update(elapsed,terrain.night)
-       citizens.update(elapsed,dt,terrain.night,p,!!cut)
-       if(gap(p,arch)<36||chimeScene)music().update(elapsed,p)
-     }
+     populate()
+     market.update(elapsed,terrain.night)
+     citizens.update(elapsed,dt,terrain.night,p,!!cut)
+     if(gap(p,arch)<36||chimeScene)music().update(elapsed,p)
      city.update(elapsed,dt,terrain.night)
      terrain.update(elapsed,p,camera,options.period,platform(p.x,p.z))
-     if(loaded||p.y>0)landscape??=highlands(scene,islands)
-     landscape?.(elapsed,fly.stars,p)
+     landscape??=highlands(scene,islands)
+     landscape(elapsed,fly.stars,p)
      lanterns.update(elapsed,terrain.night,p,s,!!cut)
      skyGuide()
    }
    if(!cut&&now-lastHud>48){hud();lastHud=now}
-   sound.update(dt,indoors?8:fly.flying?7:fly.height?4+summit(p.x,p.z).id:zone(p.x,p.z),!!s.enemy,fly.glide,min(1,fly.speed/29))
+   sound.update(dt,indoors?8:fly.flying?7:fly.height?4+summit(p.x,p.z).id:zone(p.x,p.z),!!s.enemy,fly.glide,min(1,(current?.active?current.speed:fly.speed)/29))
    if(elapsed-lastSave>4){save();lastSave=elapsed}
  }
- party.update(dt,elapsed,indoors?gatePresence:player,indoors?{}:anim,{indoors,paused:!!panel||document.hidden,busy:!!cut||!!s.enemy||!!s.raceTime})
+ party.update(dt,elapsed,indoors?gatePresence:player,indoors?{}:anim,{indoors,paused:!!panel||document.hidden,busy:!!cut||!!s.enemy||!!s.raceTime||!!current?.active})
  if(!loaded)performance.mark('first-submit')
  renderFrame(options.quality,indoors?.51:terrain.night,cut?camera.position.distanceTo(look):0,indoors?hall.scene:scene)
  if(!loaded){

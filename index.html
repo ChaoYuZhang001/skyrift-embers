@@ -41,6 +41,7 @@ performance.mark('context-ready')
     <button data-action="jump" data-i="jump" title="跳跃  空格"></button>
     <button data-action="attack" data-i="attack" title="光刃  K 或鼠标左键"></button>
   </div>
+  <button id="rush" data-i="dodge" hidden>冲刺</button>
   <div id="altimeter" hidden><i data-i="flight"></i><span></span><em></em></div>
   <button data-action="interact" id="action" hidden><i data-i="interact"></i><span></span></button>
 </main>
@@ -66,7 +67,7 @@ performance.mark('context-ready')
       <div class="choices"><button data-i="sun">日轮</button><button data-i="moon">月轮</button><button data-i="star">星轮</button></div>
     </article>
     <article id="talents" hidden><div id="stat"></div><div id="traits"></div></article>
-    <article id="journal" hidden><h2></h2><p></p><ol></ol><div id="numbers"></div><div id="hallEvent"><div><b>烬光圣堂</b><small id="hallStatus"></small></div><button id="hallTrack" data-i="trace">追踪</button></div><div id="appleEvent"><div><b>苹果与风铃</b><small id="appleStatus"></small></div><button id="appleTrack" data-i="trace">追踪</button></div><div id="skyEvent"><div><b>云上星图</b><small id="skyStatus"></small></div><button id="skyTrack" data-i="flight">启程</button></div><div id="nightEvent"><div><b>归航灯</b><small id="nightStatus"></small></div><button id="nightTrack" data-i="trace">追踪</button></div></article>
+    <article id="journal" hidden><h2></h2><p></p><ol></ol><div id="numbers"></div><div id="hallEvent"><div><b>烬光圣堂</b><small id="hallStatus"></small></div><button id="hallTrack" data-i="trace">追踪</button></div><div id="appleEvent"><div><b>苹果与风铃</b><small id="appleStatus"></small></div><button id="appleTrack" data-i="trace">追踪</button></div><div id="windEvent"><div><b>追逐星鳐</b><small id="windStatus"></small></div><button id="windTrack" data-i="flight">启程</button></div><div id="skyEvent"><div><b>云上星图</b><small id="skyStatus"></small></div><button id="skyTrack" data-i="flight">启程</button></div><div id="nightEvent"><div><b>归航灯</b><small id="nightStatus"></small></div><button id="nightTrack" data-i="trace">追踪</button></div></article>
     <article id="party" hidden></article>
     <article id="settings" hidden>
       <label>画面品质<select id="quality"><option value="auto">自适应</option><option value="high">精细</option><option value="speed">流畅</option></select></label>
