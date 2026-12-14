@@ -1,5 +1,7 @@
 import * as T from 'three'
 import {createElement,Map as MapIcon,Users,BookOpen,Volume2,VolumeX,Settings,Wind,Sparkles,Feather,ChevronsUp,WandSparkles,SkipForward,ChevronDown,X,Maximize,Home,ArrowLeftRight,Copy,Download,Orbit,Plus,MessageCircle,Compass,ChevronsDown,PlaneLanding,Sun,Moon,Star} from 'lucide'
+import {createNarration} from './narration.js'
+import {createOptics} from './optics.js'
 import {createHero} from './hero.js'
 import {createCity} from './city.js'
 import {createParty} from './party.js'
@@ -40,9 +42,10 @@ const turn=(a,b,k)=>a+atan2(sin(b-a),cos(b-a))*k
 const canvas=$('world')
 const saved=get(),data=valid(saved)?saved:null
 const options=Object.assign({quality:'auto',sound:true,sensitivity:1,period:'auto'},get('skyrift.options'))
-const sound=createSound()
+const sound=createSound(),narration=createNarration()
 function audio(){
  sound.setEnabled(options.sound)
+ if(!options.sound)narration.stop()
  $('audio').replaceChildren(createElement(options.sound?Volume2:VolumeX))
  $('sounds').checked=options.sound
  set(options,'skyrift.options')
@@ -61,6 +64,7 @@ const renderer=new T.WebGLRenderer({canvas,context:gl,antialias:true})
 const camera=new T.PerspectiveCamera(63,1,.07,570),scene=new T.Scene()
 renderer.shadowMap.enabled=true
 renderer.shadowMap.type=T.PCFShadowMap
+const renderFrame=createOptics(renderer,scene,camera,coarse)
 let ratio=coarse?1.25:1.5
 function resize(){
  const w=innerWidth,h=innerHeight
@@ -72,6 +76,7 @@ function resize(){
 }
 addEventListener('resize',resize);resize()
 performance.mark('renderer-ready')
+renderFrame.prepare(options.quality)
 const terrain=world(scene,coarse)
 performance.mark('terrain-ready')
 renderer.compile(scene,camera)
@@ -115,6 +120,12 @@ function clearKeys(){
  keys.clear();held.clear();pulses.clear();stick.x=stick.y=0;stick.id=null;drag=null
  $('stick').firstChild.style.transform=''
 }
+function deliverLine(){
+ const line=cut.lines[cut.index]
+ showText($('dialogue').querySelector('span'),line)
+ cut.until=elapsed+clamp(1.55+line.length*.195,4.1,13)
+ narration.say(cut,options.voice&&options.sound)
+}
 function story(info){
  route=[];lock=false
  if($('toast').classList.contains('shown')){
@@ -126,11 +137,12 @@ function story(info){
  cut={...info,start:elapsed,focus:elapsed,index:0}
  $('story').hidden=false;$('ui').hidden=true
  showText($('dialogue').querySelector('b'),info.title)
- showText($('dialogue').querySelector('span'),info.lines[0])
+ deliverLine()
  play('story')
 }
 function next(skip=false){
  if(!cut)return
+ narration.stop()
  if(skip||++cut.index>=cut.lines.length){
    cinema.end()
    camera.fov=camera.aspect<1?70:63
@@ -139,7 +151,7 @@ function next(skip=false){
    if(deferred){toast(deferred);deferred=''}
  }else{
    cut.focus=elapsed
-   showText($('dialogue').querySelector('span'),cut.lines[cut.index]);play('click')
+   deliverLine();play('click')
  }
 }
 $('skip').onclick=()=>next(true);$('dialogue').onclick=()=>next()
@@ -147,6 +159,8 @@ $('story').onclick=e=>{if(e.target===$('story'))next()}
 const game=createAdventure(scene,{sound:play,toast,save,respawn,story},data?.a),s=game.state
 const lanterns=createLanterns(scene,data?.lit,toast,play)
 const party=createParty(scene,$('party'),toast)
+renderer.compile(scene,camera)
+renderer.setRenderTarget(null)
 performance.mark('systems-ready')
 const menus={orrery:'星盘',atlas:'浮光王域',talents:'旅者天赋',journal:'旅途记录',party:'同行',settings:'设置',incoming:'接续旅程'}
 function talents(){
@@ -193,6 +207,10 @@ function menu(id=''){
    $('numbers').textContent='记忆碎片 '+s.fragments+' / 6　·　沉钟殿 '+s.runs+' 次　·　逐风送信 '+(s.raceBest?(s.raceBest/1000).toFixed(2)+' 秒':'未完成')
  }
  if(id==='settings'){
+   $('autoStory').checked=!!options.autoStory
+   $('voice').checked=!!options.voice
+   $('voice').disabled=!narration.available
+   $('voiceLabel').textContent=narration.available?'本机中文朗读':'本机中文朗读不可用'
    $('period').value=options.period
    $('storage').hidden=true;$('quality').value=options.quality;$('sensitivity').value=options.sensitivity
  }
@@ -209,6 +227,9 @@ $('nightTrack').onclick=()=>{
  if(lanterns.tracking)requestAnimationFrame(()=>{if(lanterns.tracking&&s.target?.type==='lamp')trace()})
 }
 $('overlay').onclick=e=>{if(e.target===$('overlay'))menu()}
+for(const k of ['autoStory','voice'])$(k).onchange=e=>{
+ options[k]=e.target.checked;set(options,'skyrift.options')
+}
 $('quality').onchange=e=>{options.quality=e.target.value;set(options,'skyrift.options');resize()}
 $('period').onchange=e=>{
  options.period=e.target.value
@@ -318,6 +339,7 @@ addEventListener('pagehide',save)
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden){clearKeys();save()}
  sound.suspend(document.hidden)
+ if(document.hidden)narration.stop()
 })
 for(const button of document.querySelectorAll('[data-action]')){
  const name=button.dataset.action
@@ -550,10 +572,11 @@ function frame(now){
  last=now
  if(!panel){
    elapsed+=dt
+   if(cut&&options.autoStory&&elapsed>=cut.until&&(!narration.active||elapsed>=cut.until+6))next()
    if(!cut)simulate(dt)
    else game.act(cut,elapsed,dt,player)
    hero.update(elapsed,dt,cut?{}:anim)
-   city.update(elapsed,dt)
+   city.update(elapsed,dt,terrain.night)
    cameraFrame(dt)
    terrain.update(elapsed,p,camera,options.period,platform(p.x,p.z))
    if(loaded||p.y>0)landscape??=highlands(scene,islands)
@@ -564,9 +587,9 @@ function frame(now){
    sound.update(dt,fly.flying?7:fly.height?4+summit(p.x,p.z).id:zone(p.x,p.z),!!s.enemy,fly.glide,min(1,fly.speed/29))
    if(elapsed-lastSave>4){save();lastSave=elapsed}
  }
- party.update(dt,elapsed,player,anim)
+ party.update(dt,elapsed,player,anim,{paused:!!panel||document.hidden,busy:!!cut||!!s.enemy||!!s.raceTime})
  if(!loaded)performance.mark('first-submit')
- renderer.render(scene,camera)
+ renderFrame(options.quality,terrain.night,cut?camera.position.distanceTo(look):0)
  if(!loaded){
    loaded=true;$('intro').hidden=true;$('ui').hidden=false;hud()
    performance.mark('world-rendered')

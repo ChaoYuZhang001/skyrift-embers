@@ -101,7 +101,7 @@ export function world(scene,lightweight){
   light.shadow.mapSize.setScalar(lightweight?1024:2048)
   Object.assign(light.shadow.camera,{left:-32,right:32,top:32,bottom:-32,near:1,far:165})
   light.shadow.bias=-.00026;light.shadow.normalBias=.032;light.shadow.radius=2
-  light.shadow.intensity=.86
+  light.shadow.intensity=.94
   const ambient=new T.HemisphereLight(0xe6f4ff,0xa6b4ec,1.42)
   scene.add(light,light.target,ambient)
   let fill=new T.DirectionalLight(0xb5e2ff,.65);fill.position.set(-10,10,22);scene.add(fill)
@@ -144,6 +144,27 @@ export function world(scene,lightweight){
       grad.addColorStop(1,pick(['#d0c5b6','#c1b6b2','#bbada6','#c8bdb4']))
       c.fillStyle=grad;c.fillRect(x+2.8,y+2.8,123.6,59.5)
     }
+    c.save()
+    c.globalCompositeOperation='multiply'
+    for(let i=0;i<360;i++){
+      const px=rand()*n,py=rand()*n,r=rand()*23+3
+      const pool=c.createRadialGradient(px,py,0,px,py,r)
+      pool.addColorStop(0,pick(['#5447481b','#49383120','#78747719']))
+      pool.addColorStop(1,'#64584a00')
+      c.fillStyle=pool;c.fillRect(px-r,py-r,2*r,2*r)
+    }
+    for(let i=0;i<100;i++){
+      let x=rand()*512,y=64*Math.floor(rand()*9)
+      c.lineWidth=.7+rand()*.65;c.strokeStyle='#46292140'
+      c.beginPath();c.moveTo(x,y)
+      const dir=rand()>.5?-1:1
+      for(let m=0;m<3+4*rand();m++){
+        x+=rand()*12-6;y+=dir*rand()*8
+        c.lineTo(x,y)
+      }
+      c.stroke()
+    }
+    c.restore()
     let im=c.getImageData(0,0,n,n)
     for(let i=0;i<im.data.length;i+=4){
       let v=(rand()-.5)*23
@@ -151,10 +172,15 @@ export function world(scene,lightweight){
     }
     c.putImageData(im,0,0)
   })
+  // Generate a relief channel from the same stones, using the joints for deep grooves.
+  const relief=pathMap.clone()
+  relief.colorSpace=T.NoColorSpace
+  relief.needsUpdate=true
   function floor(g,map,scale,colour,x,y,z){
     const attr=g.attributes.uv,pos=g.attributes.position
     for(let i=0;i<attr.count;i++)attr.setXY(i,(pos.getX(i)+x)/scale,(pos.getY(i)-z)/scale)
-    const tile=add(g,new T.MeshLambertMaterial({color:colour,map}),x,y,z)
+    const mat=map===pathMap?new T.MeshStandardMaterial({color:colour,map,bumpMap:relief,bumpScale:.026,roughness:.58}):new T.MeshLambertMaterial({color:colour,map})
+    const tile=add(g,mat,x,y,z)
     tile.rotation.x=-PI/2
   }
   function disk(x,z,y,a,b,col,n=96){
@@ -217,16 +243,33 @@ export function world(scene,lightweight){
     }
   }
   // Hierarchical branch fans beneath textured sprays of leaves.
-  const leaves=makeMap(128,c=>{
-    for(let i=0;i<185;i++){
-      let a=rand()*TAU,r=Math.sqrt(rand())*51
-      c.save();c.translate(64+cos(a)*r,64+sin(a)*r);c.rotate(rand()*PI)
+  const leaves=makeMap(256,c=>{
+    for(let i=0;i<202;i++){
+      let a=rand()*TAU,r=Math.sqrt(rand())*105
+      c.save();c.translate(128+cos(a)*r,128+sin(a)*r);c.rotate(rand()*PI);c.scale(1.2+rand()*.65,1+rand()*.5)
       c.fillStyle=pick(['#ffffff','#ffcb88','#ffeeb9','#e1bc8f'])
-      c.beginPath();c.moveTo(-10,0);c.quadraticCurveTo(-1,-10,10,0);c.quadraticCurveTo(4,9,-10,0);c.fill()
+      c.beginPath();c.moveTo(-10,0);c.lineTo(-5,-3);c.lineTo(-6,-6);c.lineTo(0,-4)
+      c.lineTo(4,-7);c.lineTo(5,-3);c.lineTo(11,0);c.lineTo(4,3);c.lineTo(2,7)
+      c.lineTo(-1,4);c.lineTo(-6,6);c.lineTo(-5,2);c.closePath();c.fill()
+      c.fillStyle='#ffefbc88';c.fillRect(-9,-.38,16,.76)
       c.restore()
     }
   },false)
-  const sprays=new T.MeshLambertMaterial({map:leaves,alphaTest:.49,side:T.DoubleSide})
+  const wind={value:0}
+  const sprays=new T.MeshLambertMaterial({map:leaves,alphaTest:.41,side:T.DoubleSide})
+  sprays.onBeforeCompile=shader=>{
+    shader.uniforms.breeze=wind
+    shader.vertexShader='uniform float breeze;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+      #include <begin_vertex>
+      vec3 at=instanceMatrix[3].xyz;
+      transformed.x+=.046*sin(at.x*1.25+at.z*.79+breeze*2.4+position.y);
+      transformed.y+=.058*(1.+position.x)*sin(at.z*3.+breeze*3.2+2.2*position.x);
+    `)
+    shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      outgoingLight+=diffuseColor.rgb*.19;
+      #include <opaque_fragment>
+    `)
+  }
   const sheet=new T.PlaneGeometry(),wood=0x664638
   function tree(x,z,h,kind=0){
     const colors=[[0xff9a16,0xffbc18,0xf47b10,0xffdc38],[0x52ae86,0x8ac245,0xb2d54c],[0xf1958d,0xffaea7,0xf98f68],[0xb64254,0xee6430,0xcf5652]][kind]
@@ -238,10 +281,10 @@ export function world(scene,lightweight){
       let p=[x+cos(a)*d,h*(.55+j*.053),z+sin(a)*d]
       connect(base,b,h*.024,wood);connect(b,p,h*.014,wood)
       let r=h*(.16+rand()*.093)
-      put(stone,...p,r*.66,r*.39,r*.66,pick(colors),.28,a,.04,basic,true)
+      put(stone,...p,r*.46,r*.31,r*.49,pick(colors),.28,a,.04,basic,true)
       for(let k=0;k<29;k++){
         let u=rand()*TAU,v=rand()*PI
-        let f=r*(.92+.34*rand())
+        let f=r*(.84+.51*rand())
         put(sheet,p[0]+sin(u)*sin(v)*r*.86,p[1]+cos(v)*r*.56,p[2]+cos(u)*sin(v)*r*.86,f,f*.94,1,pick(colors),rand()*2-1,u,rand()*PI,sprays,false)
       }
     }
@@ -358,19 +401,20 @@ export function world(scene,lightweight){
   const targets=[light.color,ambient.color,ambient.groundColor,fill.color,scene.fog.color]
   const smooth=T.MathUtils.smoothstep
   const direction=new T.Vector3()
-  const dayTime={dawn:.175,dusk:.448,night:.7}
+  const dayTime={dawn:.14,dusk:.448,night:.7}
   const anchor=new T.Vector3()
   return {obs,light,get night(){return skyU.skyPhase.value.y},update(t,player,camera,period='auto',ground=0){
+    wind.value=t
     sky.position.copy(camera.position);sky.material.uniforms.skyTime.value=t
     const x=Math.round(player.x/5)*5,z=Math.round(player.z/5)*5
-    const phase=dayTime[period]??((t/660+.172)%1)
+    const phase=dayTime[period]??((t/660+.14)%1)
     const elevation=sin(phase*TAU)
     const night=1-smooth(elevation,-.34,.18)
     const dusk=1-smooth(Math.abs(elevation),.33,.79)
     const lampsOn=Math.min(1,night+dusk*.45)
     targets.forEach((out,i)=>out.copy(palettes[i][0]).lerp(palettes[i][1],dusk).lerp(palettes[i][2],night))
-    light.intensity=3.15-1.65*night-.24*dusk
-    ambient.intensity=1.42-.65*night-.34*dusk*(1-night)
+    light.intensity=3.35-1.93*night-.41*dusk
+    ambient.intensity=1.24-.49*night-.29*dusk*(1-night)
     fill.intensity=.65-.22*night
     direction.set(1.15*cos(phase*TAU),.15+Math.abs(elevation)*.82,-.48)
     skyU.sunDir.value.copy(direction)

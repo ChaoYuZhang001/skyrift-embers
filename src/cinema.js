@@ -222,7 +222,7 @@ export function createCinema(scene){
     }else if(closure || courier || title.includes('弥拉')){
       const side=courier?-1:1
       const angle=f+side*(.83-.22*u+drift+.35*max(0,1.65-gap))
-      orbit(x,1.23+.073*u,z,angle,(2.84-.64*u)*portrait,1.47+.13*u,side*.15*(1-narrow))
+      orbit(x,1.35+.074*u,z,angle,(2.39-.56*u)*portrait,1.5+.098*u,side*.15*(1-narrow))
       lens=43-3*u
       if(closure){
         letter(x+.342*sin(f),1.046,z+.342*cos(f),f,.435,smooth(d*.74))

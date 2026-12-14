@@ -1,6 +1,7 @@
 import * as THREE from 'three'
-import { createElement, Globe, Monitor, Plus, LogIn, LogOut, Copy, Hand, Heart, MapPin, Users } from 'lucide'
+import { createElement, Globe, Monitor, Plus, LogIn, LogOut, Copy, Hand, Heart, MapPin, Users, Sparkles, Check, X } from 'lucide'
 import { createHero } from './hero.js'
+import { createDuet } from './duet.js'
 
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const randomCode = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => alphabet[b % 32]).join('')
@@ -115,6 +116,7 @@ export function createParty(scene, container, toast) {
     clearTimeout(session.deadline)
     clearTimeout(session.labelTimer)
     clearInterval(session.pulse)
+    session.duet?.dispose()
     if (!session.conn || session.conn.open) {
       try { session.send?.(['bye']) } catch {}
     }
@@ -143,6 +145,7 @@ export function createParty(scene, container, toast) {
     if (msg[0] === 'bye') return finish(s, '同行者已离开')
     if (!s.ready) return
     s.seen = performance.now()
+    if (msg[0] === 'duet') return s.duet.receive(msg)
     if (msg[0] === 'flight' && msg[1] === 1 && !s.extended) {
       s.extended = true
       if (latest) transmit(s, latest)
@@ -182,6 +185,7 @@ export function createParty(scene, container, toast) {
     remote.hero.root.visible = false
     scene.add(remote.hero.root)
     s.ready = true
+    s.duet = createDuet(scene, s.host, msg => transmit(s, msg), toast, draw)
     s.seen = performance.now()
     s.pulse = setInterval(() => {
       if (performance.now() - s.seen > 45000) return finish(s, '同行者连接超时')
@@ -190,6 +194,7 @@ export function createParty(scene, container, toast) {
     draw()
     toast('已结伴 · 双人同行')
     transmit(s, ['flight', 1])
+    transmit(s, ['duet', 'hello', 1])
     if (latest) transmit(s, latest)
   }
 
@@ -350,6 +355,18 @@ export function createParty(scene, container, toast) {
           transmit(s, ['emote', i])
           if (current === s) toast('你 · ' + message)
         })))
+        const d = s.duet
+        if (d.supported) {
+          panel.append(element('div', 'sr-fine', '晨曦城 · 双星共鸣　' + (d.won ? '同行星环已点亮' : '90 秒内同步点亮三对光阵，各守 2 秒。')))
+          if (d.phase === 'idle') {
+            if (s.host) row(button(Sparkles, d.won ? '再次挑战' : '发起双星共鸣', d.invite, 'sr-main'))
+            else panel.append(element('div', 'sr-fine', '等待房主发起邀请'))
+          } else if (d.phase === 'invite' && !s.host) {
+            row(button(Check, '接受试炼', d.accept, 'sr-main'), button(X, '婉拒', d.cancel))
+          } else {
+            row(button(X, d.phase === 'invite' ? '撤回邀请' : '结束试炼', d.cancel))
+          }
+        }
       } else if (s.waiting) {
         const code = element('span', 'sr-code', s.code)
         row(element('span', 'sr-fine', '房间码'), code, button(Copy, '复制房间码', async () => {
@@ -371,7 +388,7 @@ export function createParty(scene, container, toast) {
     panel.append(element('div', 'sr-fine', '共享位置、动作和表情。双方各自战斗，独立推进任务。'))
   }
 
-  function update(dt, t, heroRoot, anim = {}) {
+  function update(dt, t, heroRoot, anim = {}, options = {}) {
     const s = current
     if (!s || !heroRoot) return
     const pos = heroRoot.position
@@ -381,6 +398,10 @@ export function createParty(scene, container, toast) {
       latest = ['pose', pos.x, pos.y, pos.z, heroRoot.rotation.y,
         ...motions.map(k => Number(anim[k]) || 0), Number(anim.bank) || 0, anim.crowned ? 1 : 0]
       if (s.ready) transmit(s, latest)
+    }
+    if (s.ready && current === s) {
+      const paused = options.paused || options.busy || document.hidden
+      s.duet.update(dt, t, pos, s.placed ? s.target : null, paused)
     }
     if (!s.placed || !remote) return
     const root = remote.hero.root

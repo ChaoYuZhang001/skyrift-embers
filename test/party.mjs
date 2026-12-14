@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 const harness = await build({
   stdin: {
     contents: `
-      import { Scene, Group } from 'three'
+      import { Scene, Group, PerspectiveCamera, WebGLRenderer, Color } from 'three'
       import { createParty } from './src/party.js'
       window.scene = new Scene()
       window.player = new Group()
@@ -18,7 +18,29 @@ const harness = await build({
           player.position.set(x, y, z)
           window.anim = anim
         }
-        party.update(.08, performance.now() / 1000, player, window.anim)
+        party.update(.08, performance.now() / 1000, player, window.anim, window.activity)
+      }
+      window.renderBeacons = () => {
+        const width = innerWidth, height = 420
+        const view = new WebGLRenderer({antialias:true,preserveDrawingBuffer:true})
+        view.setSize(width, height)
+        const camera = new PerspectiveCamera(55, width / height, .1, 60)
+        camera.position.set(0,5,width < 400 ? 26 : 24)
+        camera.lookAt(0,1.65,16)
+        const canvas = view.domElement
+        canvas.style.cssText = 'position:fixed;top:0;left:0;z-index:-1'
+        document.body.append(canvas)
+        scene.background = new Color(0x193348)
+        view.render(scene,camera)
+        const gl = view.getContext(), pixels = new Uint8Array(width*height*4)
+        gl.readPixels(0,0,width,height,gl.RGBA,gl.UNSIGNED_BYTE,pixels)
+        let gold = 0, cyan = 0
+        for(let i=0;i<pixels.length;i+=4){
+          if(pixels[i]>175 && pixels[i+2]<140) gold++
+          if(pixels[i+2]>180 && pixels[i]<135) cyan++
+        }
+        window.closeView = () => { view.dispose(); canvas.remove() }
+        return [gold,cyan]
       }
       party.open()
     `,
@@ -43,7 +65,7 @@ const harness = await build({
   }}]
 })
 
-const browser = await chromium.launch({channel: 'chrome', args: ['--disable-background-networking']})
+const browser = await chromium.launch({channel: 'chrome', args: ['--disable-background-networking','--enable-unsafe-swiftshader']})
 const peers = new Map(), failures = []
 const origin = 'http://localhost:9175/'
 async function client(width) {
@@ -120,12 +142,62 @@ try {
   await a.evaluate(() => pose(30,0,10,{attack:.6}))
   await b.waitForFunction(() => { pose(); return window.received.attack === .6 })
   assert.deepEqual(await snapshot(b), [[30,0,10],0,0,false,0,0,0])
+  const click = (page, name) => page.getByRole('button', {name, exact:true}).click()
+  await click(a, '发起双星共鸣')
+  await click(b, '婉拒')
+  await a.getByText('发起双星共鸣').waitFor()
+  for(const page of [a,b]) assert.equal(await page.locator('.sr-duet').count(),0)
+  await click(a, '发起双星共鸣')
+  await click(b, '接受试炼')
+  for(const page of [a,b]) {
+    await page.locator('.sr-duet').waitFor()
+    await page.evaluate(() => { pose(0,0,22); document.querySelector('main').hidden=true })
+    const pixels=await page.evaluate(() => renderBeacons())
+    assert.ok(pixels.every(n=>n>100),'Both beacon colours should appear in WebGL')
+    const frame=await page.screenshot({clip:{x:0,y:0,width:page.viewportSize().width,height:420}})
+    if (process.env.PARTY_PREVIEW) console.log('Frame:'+frame.toString('base64'))
+    await page.evaluate(() => { closeView(); document.querySelector('main').hidden=false })
+  }
+  await a.evaluate(() => { pose(-2.15,0,16); window.timer=setInterval(()=>pose(),32) })
+  await b.evaluate(() => { pose(0,0,22); window.timer=setInterval(()=>pose(),32) })
+  await a.getByText(/已就位/).waitFor()
+  await b.evaluate(() => { window.activity={paused:true}; pose(2.15,0,16) })
+  await a.getByText(/等待同行者/).waitFor()
+  await a.evaluate(() => { for(let i=0;i<32;i++) pose() })
+  assert.match(await a.locator('.sr-duet').innerText(), /1 \/ 3/)
+  await b.evaluate(()=>{window.activity={paused:false}})
+  for(const [step,x,z] of [[2,2.15,-6],[3,-2.15,-19]]){
+    for(const page of [a,b]) await page.locator('.sr-duet').getByText(new RegExp(step+' / 3')).waitFor()
+    await a.evaluate(([x,z])=>pose(x,0,z),[x,z])
+    await b.evaluate(([x,z])=>pose(-x,0,z),[x,z])
+  }
+  for(const page of [a,b]){
+    await page.waitForFunction(()=>scene.getObjectByName('Twin star blessing')?.children.length===2)
+    assert.equal(await page.locator('.sr-duet').count(),0)
+    assert.equal(await page.evaluate(()=>messages.some(m=>m.includes('双星共鸣完成'))),true)
+  }
+  await click(a, '再次挑战')
+  await click(b, '接受试炼')
+  await a.locator('.sr-duet').waitFor()
+  await a.locator('.sr-duet').getByText(/米/).waitFor()
+  await a.evaluate(() => {
+    // Accelerate the simulation clock while preserving heartbeats on the real channel.
+    for(let i=0;i<905;i++) party.update(.1,i*.1,player,window.anim)
+  })
+  for (const page of [a,b]) {
+    await page.waitForFunction(()=>messages.includes('共鸣时限已到'))
+    assert.equal(await page.locator('.sr-duet').count(),0)
+  }
+  await click(a, '再次挑战')
+  await click(b, '接受试炼')
+  await a.locator('.sr-duet').waitFor()
   await b.getByText('离开房间').click()
   for (const page of [a,b]) {
     await page.waitForFunction(() => !party.connected && !party.position &&
       scene.children.length === 0 && pcs.every(pc => pc.connectionState === 'closed'))
-    await page.evaluate(() => party.dispose())
+    assert.equal(await page.locator('.sr-duet').count(),0)
+    await page.evaluate(() => { clearInterval(window.timer); party.dispose() })
   }
   assert.deepEqual(failures, [])
-  console.log('PASS: two isolated Chrome contexts, local signalling, real WebRTC, flight, bank, crown, altitude limits, emotes, landing, disconnect.')
+  console.log('PASS: isolated Chrome contexts, local signalling, real WebRTC, flight, emotes, duet consent, beacons, pause, three stages, both rewards, disconnect.')
 } finally { await browser.close() }

@@ -69,6 +69,8 @@ performance.mark('context-ready')
       <label>天光<select id="period"><option value="auto">昼夜循环</option><option value="dawn">晨光</option><option value="dusk">黄昏</option><option value="night">星夜</option></select></label>
       <label>镜头速度<input type="range" id="sensitivity" min="0.3" max="2" step="0.1"></label>
       <label>音效与配乐<input type="checkbox" id="sounds"></label>
+      <label>剧情自动播放<input type="checkbox" id="autoStory"></label>
+      <label><span id="voiceLabel">本机中文朗读</span><input type="checkbox" id="voice"></label>
       <div class="choices"><button id="screen" data-i="screen">全屏</button><button id="back" data-i="back">返回主城</button><button id="transfer" data-i="transfer">迁移存档</button></div>
       <div id="storage" hidden>
         <div class="handoff"><canvas id="qr" aria-label="接续旅程二维码"></canvas><div><b id="outgoing"></b><small>含本次存档，请私下保管</small><button data-i="copy" id="copyLink">复制接续链接</button></div></div>

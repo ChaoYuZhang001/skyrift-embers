@@ -11,41 +11,57 @@ const colourCache = new Map();
 
 // Flat stone facets with occlusion painted into the bevels. Each district is
 // culled separately and needs just one indexed draw for the static masonry.
-function mason() {
-  const pos = [], col = [], norm = [], uv = [], ix = [];
+function mason(glazed=false) {
+  // Reuse the same staging buffers across all five districts. Only the
+  // occupied range of each attribute is copied into the final geometry.
+  const size = glazed ? 8192 : 49152;
+  const pos = new Float32Array(size*3), col = new Float32Array(size*3);
+  const norm = glazed ? null : new Float32Array(size*3);
+  const uv = new Float32Array(size*2), ix = new Uint16Array(size*2);
+  let vertices = 0, indices = 0;
   const u = new THREE.Vector3(), v = new THREE.Vector3();
-  function face(points, tint, bottom = 1, top = bottom) {
-    const offset = pos.length / 3;
+  function face(points, tint, bottom = 1, top = bottom, tex=null) {
+    const offset = vertices;
+    if (offset+points.length>size) throw new RangeError('Citadel geometry capacity exceeded');
     if (!colourCache.has(tint)) colourCache.set(tint, new THREE.Color(tint));
     const c = colourCache.get(tint);
-    const [a, b, d] = points;
-    u.set(b[0]-a[0], b[1]-a[1], b[2]-a[2]);
-    v.set(d[0]-a[0], d[1]-a[1], d[2]-a[2]);
-    u.cross(v).normalize();
+    if(norm) {
+      const [a, b, d] = points;
+      u.set(b[0]-a[0], b[1]-a[1], b[2]-a[2]);
+      v.set(d[0]-a[0], d[1]-a[1], d[2]-a[2]);
+      u.cross(v).normalize();
+    }
     const side = Math.abs(u.x) > Math.abs(u.z), flat = Math.abs(u.y) > .8;
     for (let i = 0; i < points.length; i++) {
       const [x, y, z] = points[i];
       const ao = i < 2 ? bottom : top;
-      pos.push(x, y, z);
-      norm.push(u.x, u.y, u.z);
-      col.push(c.r * ao, c.g * ao, c.b * (.14 + .86 * ao));
-      uv.push((side ? z : x) / 5.8, (flat ? z : y) / 5.8);
+      const p=vertices*3,q=vertices*2;
+      pos[p]=x;pos[p+1]=y;pos[p+2]=z;
+      if(norm) {
+        norm[p]=u.x;norm[p+1]=u.y;norm[p+2]=u.z;
+      }
+      col[p]=c.r*ao;col[p+1]=c.g*ao;col[p+2]=c.b*(.14+.86*ao);
+      uv[q]=tex ? tex[i*2] : (side ? z : x)/5.8;
+      uv[q+1]=tex ? tex[i*2+1] : (flat ? z : y)/5.8;
+      vertices++;
     }
-    ix.push(offset, offset+1, offset+2);
-    if (points.length === 4) ix.push(offset, offset+2, offset+3);
+    ix[indices++]=offset;ix[indices++]=offset+1;ix[indices++]=offset+2;
+    if (points.length === 4) {
+      ix[indices++]=offset;ix[indices++]=offset+2;ix[indices++]=offset+3;
+    }
   }
   function finish(root, material) {
-    if (!ix.length) return;
+    if (!indices) return;
     const g = new THREE.BufferGeometry();
-    for (const [name, data, size] of [['position', pos, 3], ['color', col, 3], ['normal', norm, 3], ['uv', uv, 2]]) {
-      g.setAttribute(name, new THREE.Float32BufferAttribute(data, size));
+    for (const [name, data, stride] of [['position', pos, 3], ['color', col, 3], ['normal', norm, 3], ['uv', uv, 2]]) {
+      if(data)g.setAttribute(name, new THREE.BufferAttribute(data.slice(0,vertices*stride),stride));
     }
-    g.setIndex(ix);
+    g.setIndex(new THREE.BufferAttribute(ix.slice(0,indices),1));
     g.computeBoundingSphere();
     const mesh = new THREE.Mesh(g, material);
-    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.castShadow = mesh.receiveShadow = !glazed;
     root.add(mesh);
-    pos.length = col.length = norm.length = ix.length = uv.length = 0;
+    vertices=indices=0;
   }
   return { face, finish };
 }
@@ -59,16 +75,16 @@ function masonryMap() {
   const ctx = canvas.getContext('2d',{willReadFrequently:true});
   let seed = 68421;
   const rand = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296);
-  ctx.fillStyle = '#cdc9c7';
+  ctx.fillStyle = '#aaa6af';
   ctx.fillRect(0, 0, 256, 256);
   for (let row = 0; row < 16; row++) {
     for (let col = 0; col < 8; col++) {
       const x = col * 32 - (row % 2) * 16;
       const g = ctx.createLinearGradient(0, row*16, 0, row*16+16);
-      const n = 239 + Math.floor(rand() * 12);
+      const n = 223 + Math.floor(rand() * 30);
       g.addColorStop(0, '#ffffff');
       g.addColorStop(.14, 'rgb(' + n + ',' + n + ',' + n + ')');
-      g.addColorStop(1, 'rgb(' + (n-8) + ',' + (n-8) + ',' + (n-6) + ')');
+      g.addColorStop(1, 'rgb(' + (n-12) + ',' + (n-14) + ',' + (n-16) + ')');
       ctx.fillStyle = g;
       ctx.fillRect(x+.7, row*16+1, 31.3, 15);
       if (x < 0) ctx.fillRect(256+x+.7, row*16+1, 31.3, 15);
@@ -76,12 +92,54 @@ function masonryMap() {
   }
   const pixels = ctx.getImageData(0,0,256,256);
   for (let i = 0; i < pixels.data.length; i += 4) {
-    const n = (rand() - .5) * 16;
+    const n = (rand() - .5) * 26 + 3*sin(i*.0006)*cos((i%1024)*.019);
     for (let k = 0; k < 3; k++) pixels.data[i+k] += n;
   }
   ctx.putImageData(pixels, 0, 0);
   const tex = new THREE.CanvasTexture(canvas);
   tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  return tex;
+}
+
+// One leaded-glass pattern serves every lancet. Colour and varying lamp
+// strength live on the vertices, so dusk only changes one material.
+function windowMap() {
+  if (typeof document === 'undefined') return null;
+  const canvas=document.createElement('canvas');
+  canvas.width=128;canvas.height=512;
+  const c=canvas.getContext('2d');
+  const light=c.createLinearGradient(0,0,128,0);
+  for(const [step,tone] of [[0,'#4265a5'],[.17,'#badcff'],[.5,'#fff8c1'],[.83,'#badcff'],[1,'#4265a5']])
+    light.addColorStop(step,tone);
+  c.fillStyle=light;c.fillRect(0,0,128,512);
+  c.lineWidth=3;c.strokeStyle='#292447';
+  for(let j=-1;j<10;j++)for(let i=-1;i<=2;i++) {
+    const x=i*46+(j%2)*23,y=j*53;
+    c.beginPath();
+    c.moveTo(x,y-53);c.lineTo(x+23,y);c.lineTo(x,y+53);c.lineTo(x-23,y);c.closePath();
+    c.fillStyle=['#ffc76e','#77f9ff','#fbaccc','#c3ecff'][(i+2*j+8)%4];
+    c.globalAlpha=.46;c.fill();c.globalAlpha=1;c.stroke();
+  }
+  for(const sign of [-1,1]) {
+    c.save();c.translate(64,0);c.scale(sign,1);
+    c.beginPath();c.moveTo(4,507);c.lineTo(4,196);
+    c.quadraticCurveTo(4,151,30,123);
+    c.quadraticCurveTo(57,154,57,196);c.lineTo(57,507);
+    c.lineWidth=9;c.stroke();
+    c.strokeStyle='#ffe9a6';c.lineWidth=3;c.stroke();c.restore();
+  }
+  for(const y of [98,316]) {
+    c.strokeStyle='#241f47';c.lineWidth=5;
+    c.beginPath();c.arc(64,y,29,0,TAU);c.fillStyle='#728ecf';c.fill();c.stroke();
+    c.beginPath();
+    for(let i=0;i<16;i++) {
+      const r=i%2?10:i%4?20:31;
+      c.lineTo(64+r*sin(i*PI/8),y+r*cos(i*PI/8));
+    }
+    c.closePath();c.fillStyle='#fff7a4';c.fill();
+  }
+  const tex=new THREE.CanvasTexture(canvas);
+  tex.anisotropy=2;
   return tex;
 }
 
@@ -134,7 +192,9 @@ export function createCity(scene) {
   scene.add(root);
   const obstacles = [];
   const {face, finish} = mason();
+  const panes=mason(true);
   const material = new THREE.MeshLambertMaterial({vertexColors:true, map:masonryMap(), side:THREE.DoubleSide});
+  const glassMaterial = new THREE.MeshBasicMaterial({vertexColors:true,map:windowMap(),side:THREE.DoubleSide});
   const textiles = [];
   let ox = 0, oz = 0, co = 1, si = 0;
   function frame(x, z, angle = 0) {
@@ -174,8 +234,7 @@ export function createCity(scene) {
     box(x,y,z,w*1.26,.065*w,.065*w,gold);
     for (const s of [-1,1]) box(x+s*w*.63,y-.04*w,z,.09*w,.16*w,.09*w,gilt);
   }
-  // Pointed lancet windows. Bright panes share the same geometry as the
-  // recess, leaded tracery and pale projecting moulding.
+  // Lancet windows with projecting hoods and recessed sills.
   function lancet(x,z,a,y,w,h,tint,detail) {
     const dx = cos(a), dz = -sin(a);
     function pt(s,t,r) {return p(x+dx*s*w-dz*r,y+t*h,z+dz*s*w+dx*r);}
@@ -185,13 +244,25 @@ export function createCity(scene) {
       face([a,b,e,d],c,lo,hi);
       face([d,e,pt(0,top,depth)],c,hi);
     }
-    if (detail) windowLayer(.62,-.03,1.075,.015,pearl,.77,1);
-    windowLayer(.5,0,1,.03,night,.9,.65);
-    windowLayer(.34,.045,.91,.045,tint,tint===lamp ? 2.3 : 1.4,.66);
+    windowLayer(.53,0,1.01,.025,night,.81,.44);
+    const warm=tint===lamp;
+    const base=warm?1.46:1.11,edge=warm?1.01:.83;
+    const a1=pt(-.412,.03,.045),a2=pt(.412,.03,.045);
+    const a3=pt(.412,.712,.045),a4=pt(-.412,.712,.045);
+    panes.face([a1,a2,a3,a4],tint,base,edge,[0,0,1,0,1,.75,0,.75]);
+    panes.face([a4,a3,pt(0,.958,.045)],tint,edge,.84,[0,.75,1,.75,.5,1]);
     if (detail) {
-      face([pt(-.034,.035,.055),pt(.034,.035,.055),pt(.034,.94,.055),pt(-.034,.94,.055)],slate);
-      face([pt(-.45,.59,.06),pt(.45,.59,.06),pt(.45,.63,.06),pt(-.45,.63,.06)],gold);
-      face([pt(-.6,-.03,.08),pt(.6,-.03,.08),pt(.6,.013,.08),pt(-.6,.013,.08)],gilt);
+      const d=.13+.072*w;
+      for(const s of [-1,1]) {
+        const q=pt(s*.48,-.02,d),m=pt(s*.48,.75,d),c=pt(0,1.01,d);
+        face([q,m,pt(s*.412,.713,.049),pt(s*.412,.03,.049)],shade,.8,.29);
+        face([m,c,pt(0,.961,.049),pt(s*.412,.713,.049)],slate,.74,.43);
+        face([q,pt(s*.62,-.02,.06),pt(s*.62,.77,.06),m],pearl,.51,1.21);
+        face([m,pt(s*.62,.77,.06),pt(0,1.098,.078),c],pearl,.83,1.26);
+        face([pt(s*.59,.771,.085),pt(s*.69,.776,.082),pt(0,1.13,.089),pt(0,1.084,.092)],gold,.72,1.34);
+      }
+      face([pt(-.67,-.04,d),pt(.67,-.04,d),pt(.67,.015,d),pt(-.67,.015,d)],stone,.44,1.33);
+      face([pt(-.67,.015,d),pt(.67,.015,d),pt(.59,.021,.04),pt(-.59,.021,.04)],gilt);
     }
   }
   function finial(x,z,y,r,h,n=8) {
@@ -203,10 +274,10 @@ export function createCity(scene) {
   function spire(x,z,y,r,h,n,major,roof=lapis) {
     const course = [[y,r*.72],[y+h*.015,r*.99,cobalt,.52],[y+h*.045,r,gold,.83,1.18],
       [y+h*.14,r*.77,roof,.55,1],[y+h*.18,r*.75,roof]];
-    if (major) course.push([y+h*.19,r*.78,cobalt,.55],[y+h*.21,r*.735,jade,1.4]);
     if (major) {
-      for (let k=1;k<=4;k++) {
-        const t = k*.088+.21, radius=.735-(t-.21)*1.04;
+      course.push([y+h*.19,r*.78,cobalt,.55],[y+h*.21,r*.735,jade,1.4]);
+      for (let k=1;k<=3;k++) {
+        const t = k*.109+.21, radius=.735-(t-.21)*1.04;
         course.push([y+h*t,r*radius,roof,.76,1.11],[y+h*(t+.009),r*(radius-.02),cobalt,.4]);
       }
     }
@@ -221,8 +292,13 @@ export function createCity(scene) {
       face([at(a-da,.758,.21),at(a+da,.758,.21),at(a+da*2,.09,.875),at(a-da*2,.09,.875)],
         i%2 ? jade : gilt, .75,1.2);
       if(i%2===0) {
-        const xx=x+r*.94*sin(a), zz=z+r*.94*cos(a);
-        finial(xx,zz,y+h*.04,r*.06,h*.23,4);
+        const xx=x+r*.93*sin(a), zz=z+r*.93*cos(a);
+        const length=r>5.1 ? .41 : .32;
+        profile(xx,zz,4,[
+          [y+h*.04,r*.08],[y+h*.11,r*.105,stone,.45,.94],
+          [y+h*.146,r*.09,pearl],[y+h*.164,r*.124,gold],
+          [y+h*length,0,i%4 ? lapis : gold,.8,1.39]
+        ]);
       }
     }
     finial(x,z,y+h*.9,r*.112,h*.18,6);
@@ -245,10 +321,11 @@ export function createCity(scene) {
       const distance = cos(PI/n)*r;
       const width = r*(n===8 ? .332 : .232);
       const tall = Math.min(h*.295,width*4.4);
+      const enriched=detail>0 && cos(a)>-.54;
       lancet(x+sin(a)*distance*.91,z+cos(a)*distance*.91,a,crown-tall-r*.16,
-        width,tall,i%3===1 ? lamp : glass,detail>0);
+        width,tall,i%3===1 ? lamp : glass,enriched);
       if (detail && !(i===0 && (detail===1 || r > 6))) {
-        lancet(x+sin(a)*distance,z+cos(a)*distance,a,h*.425-tall,width,tall,i%3===0 ? glass : lamp,detail>1);
+        lancet(x+sin(a)*distance,z+cos(a)*distance,a,h*.425-tall,width,tall,i%3===0 ? glass : lamp,detail>1&&enriched);
       }
       if (detail===2) {
         const u = a + PI/n;
@@ -279,6 +356,35 @@ export function createCity(scene) {
       }
       spire(x,z,h+1.29*r,r*.843,spireH*.68,n,true,roof);
     } else spire(x,z,h,r*1.26,spireH,n,detail>0,roof);
+  }
+  function tracery(x,z,y,r,dir=1) {
+    const at=(a,d,u)=>p(x+r*sin(a)*d,y+r*cos(a)*d,z+dir*r*u);
+    for(let j=0;j<12;j++) {
+      const a=TAU*j/12,b=a+TAU/12;
+      face([at(a,1.14,0),at(b,1.14,0),at(b,1,.15),at(a,1,.15)],pearl,.51,1.24);
+      face([at(a,1,.15),at(b,1,.15),at(b,.85,.09),at(a,.85,.09)],gold,1.24,.82);
+      face([at(a,.85,.09),at(b,.85,.09),at(0,0,.03)],night);
+      const u=(a+b)*.5;
+      const c=j%2 ? 0x86efff : 0xff9a65;
+      panes.face([at(u,.15,.075),at(a+.03,.57,.087),at(u,.79,.098),at(b-.03,.57,.087)],c,
+        1.07,1.34,[.5,.24,.18,.55,.5,.85,.82,.55]);
+    }
+  }
+  // Carved diagonal ribs flank the nave. Narrow at the spring and broad at
+  // the shoulder, with the gilded coping following the same profile.
+  function flyingRib(x,z,y,span,lift,depth) {
+    const point=(u,h,v)=>p(x+u*span,y+lift*(1-Math.sqrt(1-u))+h,z+v*depth);
+    for(let j=0;j<12;j++) {
+      const a=j/12,b=(j+1)/12;
+      const level=u=>.56+.87*Math.pow(u,4)+.17*cos(u*PI);
+      const A=level(a),B=level(b);
+      for(const side of [-1,1]) {
+        face([point(a,0,side),point(b,0,side),point(b,B,side),point(a,A,side)],j%3?pearl:stone,.41,1.24);
+        face([point(a,A,side),point(b,B,side),point(b,B+.13,side),point(a,A+.13,side)],gold,.74,1.24);
+      }
+      face([point(a,A+.13,-1),point(a,A+.13,1),point(b,B+.13,1),point(b,B+.13,-1)],gilt);
+      face([point(a,0,-1),point(a,0,1),point(b,0,1),point(b,0,-1)],shade,.67,.47);
+    }
   }
   // The bridge has a true opening. Its pointed arch rises from the spring line
   // at the pier tops. The carved voussoirs step forward on both faces.
@@ -343,6 +449,18 @@ export function createCity(scene) {
       const y = deck+.51;
       for(const s of [-1,1]) {
         const front = z+s*(depth*.5+.37);
+        for(const side of [-1,1]) {
+          const d=side*w;
+          tracery(x+d*.362,z+s*(depth*.5+.035),deck-1.56,.72,s);
+          for(let j=0;j<4;j++) {
+            const centre=x+d*(.155+.092*j);
+            const height=.97+.24*j;
+            const at=(f,h,v=.012)=>p(centre+f,y+h,front+s*v);
+            face([at(-.46,.68),at(.46,.68),at(0,.68+height)],stone,.61,1.03);
+            face([at(-.35,.683,.046),at(.35,.683,.046),at(0,.42+height,.046)],lapis,.69,.97);
+            face([at(-.105,.8,.061),at(.105,.8,.061),at(0,.31+height,.061)],gilt);
+          }
+        }
         const star = (angle,r,d=0) => p(x+r*sin(angle),y+r*cos(angle),front+s*d);
         for (let i=0;i<24;i++) {
           const u = TAU*i/24, v = TAU*(i+1)/24;
@@ -352,7 +470,7 @@ export function createCity(scene) {
         for (let i=0; i<8; i++) {
           const u = i*PI/4;
           face([star(u-.4,.28,.1),star(u+.4,.28,.1),star(u,i%2?.77:1.64,.1)],gilt);
-          face([star(u,.32,.11),star(u+PI/4,.32,.11),star(0,0,.22)],glass,1.5,2.5);
+          panes.face([star(u,.32,.11),star(u+PI/4,.32,.11),star(0,0,.22)],glass,1.5,2.5,[.1,.3,.9,.3,.5,.8]);
         }
       }
     }
@@ -392,6 +510,8 @@ export function createCity(scene) {
     face([jewel(i,.55,5.63),jewel(i+1,.55,5.63),jewel(0,0,5.87)],glass,1.4,2.6);
   }
   for (const s of [-1,1]) {
+    flyingRib(s*10.28,3.04,15.75,-s*5.52,8.26,.42);
+    flyingRib(s*10.53,3.23,13.05,-s*5.76,6.2,.29);
     tower(s*4.36,2.5,2.1,22,9,0,jade);
     tower(s*11.42,1,3.5,s<0 ? 20.7 : 18.4,11,2);
     tower(s*18,2.8,2.45,s<0 ? 13.3 : 16.3,7.58,0,jade);
@@ -404,7 +524,16 @@ export function createCity(scene) {
       spire(xx,3.52,y+7.38,1.51,6,8,false,jade);
     }
     banner(s*2.85,20,5,1.76,7.41);
+    // Narrow pinnacles rise along the central roof, above the lower ring.
+    const px=s*5.41;
+    profile(px,-.44,6,[
+      [26,.87],[31,1.19,stone,.61,1],[31.42,1.37,gilt],
+      [34.58,.93,pearl,.61,.91],[34.91,1.09,gold],[35,1.19,pearl]
+    ]);
+    spire(px,-.44,35,1.5,5.47,6,false,jade);
+    lancet(px,.51,0,31.63,.51,2.65,lamp,true);
   }
+  tracery(0,4.49,11.94,1.98);
   // The central rose window has a solid, faceted sunburst and concentric tracery.
   for (let i=0; i<32; i++) {
     const radial = (j,r,d) => p(r*sin(j*TAU/32),17.7+r*cos(j*TAU/32),d);
@@ -414,14 +543,16 @@ export function createCity(scene) {
     circle(4.6,.6,2.03,night);
     circle(4.68,.59,.76,gilt);
     circle(4.68,1.72,1.79,gilt);
-    face([radial(i,.625,4.69),radial(i+1,.625,4.69),radial(0,0,5.2)],glass,1.57,3);
-    face([radial(i,.87,4.64),radial(i+1,.87,4.64),radial(i+.5,i%4===0 ? 1.99 : 1.63,4.64)],i%4 ? glass : gilt,1,1.6);
+    panes.face([radial(i,.625,4.69),radial(i+1,.625,4.69),radial(0,0,5.2)],glass,1.42,2.25,[.12,.35,.88,.35,.5,.78]);
+    panes.face([radial(i,.87,4.64),radial(i+1,.87,4.64),radial(i+.5,i%4===0 ? 1.99 : 1.63,4.64)],
+      i%4 ? glass : gilt,1,1.6,[.12,.16,.88,.16,.5,.93]);
   }
   finish(root,material);
 
   frame(0,0);
   gate(13.5,-32,2.95,13.5,7.22,9.36,3.73);
   for (const s of [-1,1]) {
+    flyingRib(s*11.21,-31.81,10.12,s*6.91,3.27,.24);
     tower(s*19.63,-34.36,3.64,s<0?13:17.12,8.21,1,cobalt);
     tower(s*15.77,-41.6,2.45,s<0?15.53:12.1,8.63,0,jade);
     bridge(s*14.6,-32.88,7,3.14,2.98,2.1);
@@ -455,6 +586,7 @@ export function createCity(scene) {
   gate(12.62,0,3,12.85,8,8.6,3.6);
   finish(root,material);
 
+  panes.finish(root,glassMaterial);
   const cols=6, rows=16, count=(cols+1)*(rows+1);
   const fabric = new THREE.BufferGeometry();
   const vertices = new THREE.BufferAttribute(new Float32Array(textiles.length*count*3),3);
@@ -472,7 +604,9 @@ export function createCity(scene) {
   fabric.setIndex(triangles);
   const flags = new THREE.Mesh(fabric,new THREE.MeshBasicMaterial({map:standardMap(),side:THREE.DoubleSide}));
   root.add(flags);
-  function update(t) {
+  function update(t,dt,night=0) {
+    glassMaterial.color.setRGB(.74+1.57*night,.79+1.08*night,.91+.38*night);
+    flags.material.color.setRGB(1-.38*night,1-.45*night,1-.27*night);
     for(let k=0;k<textiles.length;k++) {
       const f=textiles[k];
       for(let j=0;j<=rows;j++) {

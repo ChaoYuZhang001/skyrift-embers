@@ -7,6 +7,36 @@ const gold = 0xf8bc61, bronze = 0x9b522c, gilt = 0xffecab
 const pearl = 0xfff2d8, linen = 0xe9d7b2, ink = 0x14213c, leather = 0x6d3527
 const jade = 0x46efcb, flesh = 0xf3b390, damask = 0x1b8393
 const cloth = new T.MeshStandardMaterial({vertexColors:true,roughness:.73,side:T.DoubleSide})
+const hairColors=new Set([0x512535,0x231d39,0x9c4631,0x533756,0x764152,0x8f6177])
+const metals=new Set([gold,bronze,gilt])
+// Store the surface family in each batched vertex to keep a single draw per joint.
+cloth.onBeforeCompile=shader=>{
+  shader.vertexShader='attribute vec4 finish; varying vec4 fSurface; varying vec3 fLocal;\n'+shader.vertexShader
+    .replace('#include <begin_vertex>','#include <begin_vertex>\n fSurface=finish; fLocal=position;')
+  shader.fragmentShader='varying vec4 fSurface; varying vec3 fLocal;\n'+shader.fragmentShader
+    .replace('#include <metalnessmap_fragment>',`
+      #include <metalnessmap_fragment>
+      metalnessFactor += .39*fSurface.x;
+      roughnessFactor -= .42*fSurface.x+.21*fSurface.y+.36*fSurface.z;
+    `)
+    .replace('#include <opaque_fragment>',`
+      vec3 eye=normalize(vViewPosition);
+      float facing=clamp(dot(eye,normal),0.,1.);
+      float rim=pow(1.-facing,3.);
+      float sky=dot(reflect(-eye,normal),vec3(.18,.88,.41));
+      float gleam=pow(max(0.,1.-abs(sky-.31)),18.);
+      vec3 reflection=mix(vec3(.13,.053,.065),vec3(.95,.82,.67),smoothstep(-.35,.46,sky));
+      outgoingLight += fSurface.x*(diffuseColor.rgb*(.55*reflection+.92*gleam)+rim*.17);
+      float silk=pow(max(0.,1.-abs(normal.y-.32)),7.);
+      outgoingLight += fSurface.y*(vec3(.095,.053,.086)*silk+vec3(.19,.105,.13)*rim);
+      outgoingLight += fSurface.z*vec3(.08,.54,.36);
+      outgoingLight += fSurface.w*diffuseColor.rgb*(.22+rim*.13);
+      float fabric=1.-dot(fSurface,vec4(1.));
+      float stitch=sin(fLocal.x*.38+fLocal.z*.2)*sin(fLocal.y*.43);
+      outgoingLight += fabric*(diffuseColor.rgb*(rim*.31+.043*stitch)+vec3(.017,.024,.028)*rim);
+      #include <opaque_fragment>
+    `)
+}
 const hues = new Map()
 const point = new T.Vector3()
 function node(parent, x=0,y=0,z=0) {
@@ -21,11 +51,13 @@ class Tailor {
   points = []
   colors = []
   index = []
+  finish = []
   vertex(x,y,z,c,light) {
     if(!hues.has(c))hues.set(c,new T.Color(c))
     const rgb=hues.get(c)
     this.points.push(x,y,z)
     this.colors.push(rgb.r*light,rgb.g*light,rgb.b*light)
+    this.finish.push(+metals.has(c),+hairColors.has(c),+(c===jade),+(c===flesh))
   }
   join(n) {
     const base=this.points.length/3-2*n
@@ -71,6 +103,16 @@ class Tailor {
     }
   }
   cord(c,path,w=2.3) { this.trim(c,path.map(q=>[...q,w]),5) }
+  curve(c,path,n=6) {
+    const curve=new T.CatmullRomCurve3(path.map(p=>v(...p)))
+    const steps=3*(path.length-1)
+    const samples=curve.getPoints(steps).map((p,i)=>{
+      const k=min(path.length-2,Math.floor(i/3)), u=i/3-k
+      const width=path[k][3]*(1-u)+path[k+1][3]*u
+      return [p.x,p.y,p.z,width,width*.71,.93+.14*sin(i*.81)]
+    })
+    this.trim(c,samples,n)
+  }
   drop(x,y,z,r,c=jade) {
     this.cut(gold,[[y-1.51*r,0,0,x,z],[y,r,.56*r,x,z,1.31],[y+1.51*r,0,0,x,z]],6)
     this.cut(c,[[y-1.14*r,0,0,x,z],[y,.73*r,.92*r,x,z,1.7],[y+1.14*r,0,0,x,z]],5)
@@ -79,6 +121,7 @@ class Tailor {
     const g=new T.BufferGeometry()
     g.setAttribute('position',new T.Float32BufferAttribute(this.points,3))
     g.setAttribute('color',new T.Float32BufferAttribute(this.colors,3))
+    g.setAttribute('finish',new T.Uint8BufferAttribute(this.finish,4))
     g.setIndex(this.index)
     g.computeVertexNormals()
     const obj=new T.Mesh(g,cloth)
@@ -89,7 +132,7 @@ class Tailor {
 }
 
 function expression(head,courier) {
-  const pos=[],uv=[],tri=[]
+  const pos=[],uv=[],tri=[],jaw=[]
   const profile=[[-106,6,9,61],[-101,25,27,42],[-91,41,46,26],[-72,61,65,13],[-46,73,80,4],[-20,80,89,1],[0,82,92,-1],[24,84,94,-3],[48,82,96,-7],[81,74,89,-8],[108,51,69,-14],[125,17,35,-14],[129,0,0,-14]]
   for(let j=0;j<=54;j++){
     const y=-106+235*j/54
@@ -98,12 +141,14 @@ function expression(head,courier) {
     const lerp=i=>A[i]+(B[i]-A[i])*u
     for(let i=0;i<=56;i++){
       const a=(i/56-.5)*PI*1.27, x=sin(a)*lerp(1)
-      const nose=exp(-(x*x/117))*exp(-((y+18)**2)/902)*14+exp(-x*x/107-((y+35)**2)/57)*10
-      const lip=4*exp(-x*x/291-((y+63)**2)/130)
+      const nose=exp(-(x*x/117))*exp(-((y+18)**2)/902)*13+exp(-x*x/107-((y+35)**2)/57)*9
+      const lip=5*exp(-x*x/307-((y+63)**2)/107)
       const cheek=5*exp(-((Math.abs(x)-41)**2)/420-((y+26)**2)/380)
       const eye=4*exp(-((Math.abs(x)-34)**2)/333-(y*y)/146)
       const z=lerp(3)+lerp(2)*Math.sign(cos(a))*Math.abs(cos(a))**.77+max(0,cos(a))*(nose+lip+cheek-eye)
-      pos.push(x,y,z)
+      pos.push(x*(courier?1.05:1),y,z)
+      const weight=max(0,min(1,(-y-58)/18))*max(0,cos(a))
+      jaw.push(0,-5.7*weight,-2.5*weight)
       uv.push((x+105)/210,(y+110)/245)
       if(j&&i){
         const t=j*57+i
@@ -114,6 +159,8 @@ function expression(head,courier) {
   const surface=new T.BufferGeometry()
   surface.setAttribute('position',new T.Float32BufferAttribute(pos,3))
   surface.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  surface.morphTargetsRelative=true
+  surface.morphAttributes.position=[new T.Float32BufferAttribute(jaw,3)]
   surface.setIndex(tri)
   surface.computeVertexNormals()
   const skin=new T.MeshStandardMaterial({color:flesh,roughness:.86})
@@ -129,7 +176,7 @@ function expression(head,courier) {
   skin.map=map
   skin.color.setHex(0xfffafa)
   skin.emissive.setHex(0xffffff)
-  skin.emissiveIntensity=.3
+  skin.emissiveIntensity=.255
   skin.emissiveMap=map
   ctx.setTransform(1.6,0,0,1.6,168,216)
   const path=(d,color,w)=>{
@@ -148,44 +195,55 @@ function expression(head,courier) {
   }
   let last=''
   return (blink=0,voice=0,mood=0,gaze=0)=>{
+    mesh.morphTargetInfluences[0]=voice
     const key=[blink,voice,mood,gaze].map(x=>Math.round(x*7)).join(',')
     if(last===key)return
     last=key
-    ctx.fillStyle=courier?'#edac80':'#ffccaa'
+    ctx.fillStyle=courier?'#e8aa83':'#ffccaf'
     ctx.fillRect(-110,-140,220,254)
+    tint(0,90,77,38,'#ab554346')
+    tint(0,5,27,62,'#fff3d691')
+    tint(0,83,26,13,'#ffe8d3ae')
     tint(0,38,15,9,'#e47c68ac')
     tint(0,-45,91,50,'#b04a434c')
     path('M-6 39 Q-3 37 0 40 Q3 37 6 39','#ae5949',1.32)
     path('M-2 24 L0 34','#ffe5bd',2)
     for(const side of sides){
       ctx.save();ctx.scale(side,1)
-      tint(49,22,29,20,'#f0736e99')
+      tint(49,22,31,20,'#f0736e83')
+      tint(42,13,24,6,'#ffedca94')
+      tint(78,-17,19,79,'#8f494a8b')
+      tint(9,30,7,12,'#b951464d')
+      oval(7,38,2.4,1.12,'#a25a4c')
       tint(36,-3,28,17,'#b35c4c9c')
       if(courier){
         for(let j=0;j<8;j++)oval(28+4.1*j,14+5*cos(j*31.7),.86,.86,'#ab6449')
       }
-      ctx.save();ctx.translate(0,-mood*3.5)
+      ctx.save();ctx.translate(0,-mood*4.8+(side===1?1:-.5))
       path(courier?'M13 -22 Q36 -32 59 -23 Q39 -25 16 -17 Z':'M13 -23 Q37 -34 60 -22 Q41 -27 17 -18 Z','#492033')
       ctx.restore()
       ctx.save();ctx.translate(0,4);ctx.scale(1,max(.04,1-blink));ctx.translate(0,-4)
-      const contour='M13 2 Q28 -16 55 -6 Q39 14 13 2 Z'
+      const contour='M13 2 Q28 -19 55 -6 Q39 17 13 2 Z'
       path(contour,'#fff5e6')
       ctx.save();ctx.clip(new Path2D(contour))
       const x=33+side*gaze*4
       oval(x,-1,10,12,'#21152a')
-      oval(x,0,8.3,10,courier?'#ae5925':'#177d73')
-      oval(x,5,6,4,courier?'#ffbc4c':'#67efd0')
+      oval(x,0,8.3,10,courier?'#ae5925':'#176468')
+      oval(x,5,6,4,courier?'#ffbc4c':'#67dfc9')
+      for(let i=0;i<7;i++)oval(x-5+i*1.74,6-.17*(i-3)**2,.54,1.1,'#fff6c985')
       oval(x,-2,5,8,'#131728')
       oval(x-3*side,-4,2.75,2.6,'#fffdeb')
       oval(x+4*side,3,1.24,1.18,'#f4ffff')
       ctx.restore()
-      path('M11 3 Q26 -18 55 -9 L61 -13 Q56 -5 49 -2 Q32 -13 11 3Z','#2b1525')
-      path('M13 2 Q30 12 47 1','#7d383d',1.07)
+      path('M11 3 Q26 -22 55 -9 L61 -13 Q56 -5 49 -2 Q32 -16 11 3Z','#2b1525')
+      path('M13 2 Q30 14 47 1','#7d383d',1.07)
+      path('M15 -5 Q35 -21 53 -11','#a26455',1.2)
+      if(!courier)path('M49 -6 L56 -15 L54 -7 L63 -9 L54 -3 Z','#38162b')
       ctx.restore()
       if(blink>.5)path('M14 3 Q37 10 55 0','#351727',2.65)
       ctx.restore()
     }
-    const tip=60-mood*2
+    const tip=60-mood*4.3
     path('M-21 '+tip+' Q-7 55 0 58 Q7 55 21 '+tip+' Q0 '+(72+voice*6)+' -21 '+tip,courier?'#b46150':'#c44956')
     path('M-21 '+tip+' Q0 62 21 '+tip+' Q0 '+(64+voice*18)+' -21 '+tip,'#602634')
     if(voice>.51)path('M-13 61 Q0 62 13 61 Q0 66 -13 61','#fcdfc4')
@@ -219,8 +277,20 @@ function guise(head,courier) {
         [s*(72+20*k),-12,43-52*k,9,7],
         [s*(82+14*k),courier?-24:-73-13*k,52-64*k,.3,.7]
       ]
-      a.trim(j%3?base:light,lock,8)
+      a.curve(j%3?base:light,lock,8)
       if(j===0||j===3)a.cord(light,lock.map(([x,y,z],i)=>[x,y,z+[11,15,13,10,7,.2][i]]),1.6)
+    }
+    for(let j=0;j<4;j++){
+      const d=7*j
+      a.curve(j%2?light:base,[[s*(19+d),109,71,8],[s*(54+d*.67),76,84-d*.35,8],[s*(73+d*.63),54,62-d*.44,5],[s*(72+d*.62),-3,53-d*.52,5],[s*(65+d*.87),courier?-33:-84,59-d*.84,2],[s*(74+d*.83),courier?-46:-119,61-d*.88,.12]])
+    }
+    if(!courier){
+      a.curve(0x8f6177,[[s*28,113,79,.5],[s*54,92,86,1.4],[s*72,63,74,1],[s*76,35,60,.3]])
+      a.curve(base,[[s*86,42,-35,15],[s*109,-22,-30,16],[s*98,-115,-15,13],[s*119,-161,16,8],[s*113,-199,49,1]],9)
+      for(let j=0;j<3;j++){
+        const k=j*6
+        a.curve(j===1?light:base,[[s*(75+k),34,-46,11],[s*(101+k),-47,-39,11],[s*(105+k),-120,-8,8],[s*(127+k),-160,25,7],[s*(123+k),-213,67,.5]],6)
+      }
     }
     for(let j=0;j<11;j++){
       const k=j/10
@@ -238,10 +308,11 @@ function guise(head,courier) {
     a.cut(ink,[[64,109,119,0,0,1,14],[88,114,116,0,0,1,14]],24)
     a.cut(gold,[[82,116,119,0,0,1,14],[87,115,119,0,0,1,14]],24)
     a.drop(-48,70,109,17,0xff6e2b)
-    for(let k=0;k<7;k++){
-      a.trim(k%2?pearl:linen,[[-58,70,94,3],[-90-3*k,124+6*k,84,10],[-146+4*k,148+8*k,81,1]],6)
+    for(let k=0;k<9;k++){
+      a.curve(k%2?pearl:linen,[[-66,74,127,4],[-92-2*k,116+4*k,123,8],[-131+3*k,128+8*k,102,6],[-163+4*k,136+11*k,91,1]])
     }
-    a.cord(gold,[[-52,72,107],[-95,127,96],[-132,172,90]],2.7)
+    a.curve(gold,[[-52,72,134,3.5],[-95,127,127,2.3],[-137,182,103,.7]])
+    a.drop(-54,79,140,14,0xd23428)
   } else {
     a.oval(base,8,121,-72,72,74,69,16)
     for(let j=0;j<7;j++){
@@ -314,6 +385,19 @@ function robes(lower,upper,courier) {
   jacket.cut(gold,[[305,231,150,0,4,1,0,-35],[316,238,149,0,4,1,0,-35]],30,.018)
   jacket.cut(dark,[[379,91,85],[407,86,79],[419,71,67]],20,.031)
   jacket.cut(gold,[[408,88,86],[414,83,83]],20)
+  for(const s of sides){
+    jacket.curve(gold,[[0,287,172,4],[s*73,303,151,4],[s*128,329,127,4],[s*181,349,88,3],[s*204,349,58,1]])
+    jacket.curve(bronze,[[0,278,168,2],[s*73,294,151,2],[s*128,320,127,2],[s*181,340,88,2]])
+    jacket.curve(gilt,[[0,319,160,2],[s*56,338,146,2],[s*109,352,129,2],[s*158,358,92,1]])
+    for(let j=0;j<8;j++){
+      const dx=29+j*14
+      jacket.oval(gilt,s*dx,301+j*4,167-j*5.4,3.6,4.7,3.6,6)
+    }
+    for(let j=0;j<5;j++){
+      const h=80+j*24, z=117+j*8
+      jacket.curve(gold,[[s*35,h,z+13,2],[s*47,h+12,z+9,2],[s*71,h+11,z,1.5]])
+    }
+  }
   jacket.drop(0,277,166,36,courier?0xde3425:jade)
   jacket.drop(0,216,170,11)
   if(courier){
@@ -331,8 +415,12 @@ function sleeve(torso,s,courier) {
   const main=courier?0xb33518:damask
   shoulder.cut(main,[[-247,45,50],[-185,56,60],[-107,68,72],[-38,74,80],[21,62,63],[47,25,28]],20,.046)
   shoulder.cut(ink,[[-88,74,79],[-48,77,82],[27,68,71],[51,0,0]],20)
-  for(const [y,r] of [[-89,74],[-47,78],[0,76]])shoulder.cut(gold,[[y,r,r+6],[y+7,r,r+6]],18)
-  shoulder.drop(s*32,-53,75,17)
+  for(const [y,r] of [[-89,78],[-47,80],[0,77]])shoulder.cut(gold,[[y,r,r+6],[y+7,r,r+6]],22)
+  shoulder.drop(s*32,-53,84,17)
+  for(let i=0;i<7;i++){
+    const a=i*PI/8
+    shoulder.drop(s*79*sin(a),-63,84*cos(a),5.7,gilt)
+  }
   shoulder.cut(linen,[[-276,57,60],[-243,59,62],[-218,54,57]],18,.057)
   shoulder.oval(linen,0,-272,0,55,48,58,14)
   shoulder.mesh(upper)
@@ -344,8 +432,9 @@ function sleeve(torso,s,courier) {
   palm.cut(flesh,[[-83,34,15],[-61,39,19],[-34,35,23],[11,28,19],[35,24,19]],12)
   palm.trim(flesh,[[-s*21,-18,1,11],[-s*38,-49,11,13],[-s*49,-57,6,10],[-s*55,-76,3,6]],8)
   for(let j=0;j<4;j++){
-    const x=s*(j-1.5)*18, len=[70,78,72,57][j]
-    tips.trim(flesh,[[x,-1,0,10],[x*1.09,-len*.41,3,9],[x*1.14,-len*.71,7,8],[x*1.11,-len*.95,14,6],[x*1.11,-len,16,1]],7)
+    const x=s*(j-1.5)*16.6, len=[67,73,67,51][j], bend=5*j
+    tips.curve(flesh,[[x,7,0,10],[x*1.04,-len*.41,3,10],[x*1.06,-len*.71,10+bend*.56,9],[x*1.05,-len*.96,18+bend,7],[x*1.05,-len,20+bend,.5]],8)
+    if(j===2&&!courier)tips.oval(gold,x,-19,2,10,5,8,9)
   }
   palm.mesh(hand,false)
   tips.mesh(fingers,false)
@@ -367,12 +456,13 @@ function gesture(arm,x,y,z,curl,roll) {
   elbow.addScaledVector(axis,length)
   upper.quaternion.setFromUnitVectors(down,axis.copy(elbow).normalize())
   fore.quaternion.copy(upper.quaternion).invert().multiply(foreRotation.setFromUnitVectors(down,wrist.sub(elbow).normalize()))
-  hand.rotation.set(-.17,roll*s,-s*.15)
+  hand.rotation.set(-.205,roll*s,-s*.24)
   fingers.rotation.x=-curl
 }
 
 export function createTraveler(courier) {
-  const root=new T.Group(), body=node(root), torso=node(body,0,970), head=node(torso,0,567,18)
+  const root=new T.Group(), body=node(root), torso=node(body,0,970), head=node(torso,0,548,18)
+  head.scale.setScalar(courier?1.04:1.068)
   root.name=courier?'Courier':'Mira'
   body.scale.setScalar(courier?.001019:.001)
   robes(body,torso,courier)
@@ -386,7 +476,7 @@ export function createTraveler(courier) {
     const talking=Boolean(cut && cut.x===a.x && cut.z===a.z)
     const age=talking?max(0,t-cut.focus):0
     const reading=talking && cut.title==='天穹余烬'
-    const speaking=talking && !reading && age<max(1.5,(cut.lines?.[cut.index]?.length||18)*.146)
+    const speaking=talking && !reading && (cut.voiced??(age<max(1.5,(cut.lines?.[cut.index]?.length||18)*.146)))
     strength+=((talking?1:0)-strength)*(1-exp(-min(dt,.1)*10))
     const gap=hypot(p.x-a.x,p.z-a.z)
     if(!talking && gap>22 && lastMotion>=0 && t-lastMotion<.12)return
@@ -396,25 +486,27 @@ export function createTraveler(courier) {
     else if(gap<9)root.rotation.y+=atan2(sin(angle),cos(angle))*(1-exp(-dt*5.1))
     lastMotion=t
     const beat=t+(courier?2.6:0), breath=sin(beat*2.37)
-    const gaze=(talking?.16:.52)*sin(t*1.3)+.08*cos(beat*4.1)
-    const blink=max(0,1-Math.abs((beat+1)%3.87-2)*13)
-    const voice=speaking?max(0,.42+.36*sin(age*15.6)+.26*cos(age*23.9)):0
-    const handBeat=strength*(.5+.5*sin(2.43*age-.88))
+    const gaze=(talking?.13:.52)*sin(t*1.3)+.08*cos(beat*4.1)+.11*Math.tanh(9*sin(beat*2.1))
+    const blink=max(0,1-Math.abs((beat+.21*sin(beat*.67)+1)%3.87-2)*11)
+    const syllable=min(1,max(0,.4+.43*sin(age*16.4)+.23*cos(age*27.9)))
+    const voice=speaking?syllable*min(1,age*5)*(1-.82*exp(-((age-1.54)**2)/.013)):0
+    const handBeat=strength*(exp(-((age-.96)**2)/.43)+.68*exp(-((age-3.37)**2)/.64))
+    const nod=strength*exp(-((age-1.44)**2)/.164)
     if(gap<16 && t-lastPaint>(talking?.035:.115)){
-      paint(blink,voice,reading?.7:handBeat,gaze)
+      paint(blink,voice,reading?.51:courier?.45+.37*handBeat:-.25+.39*handBeat,gaze)
       lastPaint=t
     }
     torso.position.y=970+breath*3.2
-    torso.rotation.set(.022+breath*.009+strength*.017,.035*sin(.82*beat),.027*sin(beat*.65))
-    head.rotation.set(reading?.47+.05*sin(age*1.3):.068*handBeat-.068+.034*cos(beat*1.77),gaze*.28+strength*(courier?-.115:.17),-.031+.044*cos(beat*.92))
+    torso.rotation.set(.022+breath*.009+strength*.017,.035*sin(.82*beat)+(courier?-.13:.088)*handBeat,.027*sin(beat*.65))
+    head.rotation.set(reading?.42+.05*sin(age*1.3):.12*nod-.042+.031*cos(beat*1.77),gaze*.22+strength*(courier?-.105:.103),-.031+.044*cos(beat*.92)-.038*nod)
     for(const arm of arms) {
       const s=arm.s, accent=s===(courier?-1:1)
       if(reading){
         gesture(arm,212*s,11+breath*4,267,.36,.6)
       }else if(accent){
-        gesture(arm,s*(132+96*handBeat),-45+handBeat*226+breath*3,226+113*handBeat,.44-.36*handBeat,.65+handBeat*.63)
+        gesture(arm,s*(107+95*handBeat),-14+handBeat*199+breath*4,182+117*handBeat,.68-.38*handBeat,.43+handBeat*.8)
       }else {
-        gesture(arm,s*(130+16*sin(beat)),-37+breath*6+strength*72,207+31*strength,.41,.72)
+        gesture(arm,s*(91+7*sin(beat)),-79+breath*6+strength*39,194+17*strength,.88,.29)
       }
     }
   }

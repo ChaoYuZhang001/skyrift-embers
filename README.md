@@ -1,8 +1,14 @@
 # 天穹余烬 · Skyrift Embers
 
-[在线游玩](https://chaoyuzhang001.github.io/skyrift-embers/) · v0.3.0
+[在线游玩](https://chaoyuzhang001.github.io/skyrift-embers/) · v0.4.0
 
 一款在浏览器中实时渲染的原创第三人称动作 RPG。打开 [docs/index.html](docs/index.html) 即可从晨曦城开始游戏。需要支持 WebGL 2 的浏览器。音乐在首次操作后播放。
+
+## 画面与演出
+
+自适应和精细模式在支持浮点渲染目标的设备上使用线性光照合成、高光扩散、接触阴影与剧情景深。流畅模式或不具备浮点渲染能力的设备直接绘制场景。王城的彩绘玻璃随夜色点亮。
+
+「设置」中可以开启剧情自动播放和本机中文朗读。朗读只选择本机可用的简体中文合成语音，设备没有合适语音时使用字幕。角色口型根据说话状态和估计节奏驱动。切换台词或跳过时停止朗读。
 
 ## 旅程
 
@@ -36,6 +42,8 @@
 
 同行支持同源标签页和使用房间码的双人 WebRTC 连接。同行玩家共享位置、动作和表情，独立战斗和存档。跨设备模式需主动创建或加入房间，使用 PeerJS 信令和 Google STUN。对方可能看到公网 IP。部分网络可能无法直连。单人游玩无需联网。
 
+双方结伴后，房主可在同行中邀请对方参加「双星共鸣」。对方接受后，在晨曦城主街依次点亮三组光阵。房主进入金阵，队友进入青阵，每组同时保持两秒，限时 90 秒。菜单、剧情和战斗会暂停挑战。成功后双方获得当前同行期间有效的星环。断开连接结束本次挑战。
+
 ## 开发与验证
 
 使用 Node.js 24 和 npm 安装依赖。浏览器测试调用本机 Chrome。
@@ -45,6 +53,7 @@ npm ci
 npm run build
 npm test
 node test/visual.mjs
+node test/optics.mjs
 node test/playthrough.mjs
 node test/flight.mjs
 node test/party.mjs
