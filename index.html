@@ -35,11 +35,13 @@ performance.mark('context-ready')
   <div id="vitals"><b id="level"></b><section><div class="line"><i id="hp"></i></div><div class="xp"><i id="xp"></i></div><em id="health"></em></section></div>
   <div id="stick"><i></i></div>
   <div id="keys">
+    <button data-action="flight" data-i="flight" title="展翼飞行  V"></button>
     <button data-action="skill" data-i="skill" title="星潮  Q"><span></span></button>
     <button data-action="dodge" data-i="dodge" title="闪避  Shift"></button>
     <button data-action="jump" data-i="jump" title="跳跃  空格"></button>
     <button data-action="attack" data-i="attack" title="光刃  K 或鼠标左键"></button>
   </div>
+  <div id="altimeter" hidden><i data-i="flight"></i><span></span><em></em></div>
   <button data-action="interact" id="action" hidden><i data-i="interact"></i><span></span></button>
 </main>
 <div id="toast" role="status"></div>
@@ -48,8 +50,19 @@ performance.mark('context-ready')
   <div id="modal" role="dialog" aria-modal="true" aria-labelledby="heading">
     <header><i id="badge"></i><h1 id="heading"></h1><button id="close" data-i="close" title="返回"></button></header>
     <article id="atlas" hidden><canvas id="large" width="920" height="920"></canvas><div id="atlasInfo"></div></article>
+    <article id="orrery" hidden>
+      <p id="inscription"></p>
+      <div id="rings">
+        <i data-i="north"></i>
+        <button data-i="sun" title="转动外环"></button>
+        <button data-i="moon" title="转动中环"></button>
+        <button data-i="star" title="转动内环"></button>
+      </div>
+      <div id="legend"></div>
+      <div class="choices"><button data-i="sun">日轮</button><button data-i="moon">月轮</button><button data-i="star">星轮</button></div>
+    </article>
     <article id="talents" hidden><div id="stat"></div><div id="traits"></div></article>
-    <article id="journal" hidden><h2></h2><p></p><ol></ol><div id="numbers"></div><div id="nightEvent"><div><b>归航灯</b><small id="nightStatus"></small></div><button id="nightTrack" data-i="trace">追踪</button></div></article>
+    <article id="journal" hidden><h2></h2><p></p><ol></ol><div id="numbers"></div><div id="skyEvent"><div><b>云上星图</b><small id="skyStatus"></small></div><button id="skyTrack" data-i="flight">启程</button></div><div id="nightEvent"><div><b>归航灯</b><small id="nightStatus"></small></div><button id="nightTrack" data-i="trace">追踪</button></div></article>
     <article id="party" hidden></article>
     <article id="settings" hidden>
       <label>画面品质<select id="quality"><option value="auto">自适应</option><option value="high">精细</option><option value="speed">流畅</option></select></label>

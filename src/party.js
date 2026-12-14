@@ -4,7 +4,8 @@ import { createHero } from './hero.js'
 
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
 const randomCode = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), b => alphabet[b % 32]).join('')
-const motions = ['speed', 'attack', 'dodge', 'hurt', 'jump', 'skill']
+const motions = ['speed', 'attack', 'dodge', 'hurt', 'jump', 'skill', 'flight']
+const groundLength = 11, flightLength = 14
 const emotes = [['招手', Hand, '你好！'], ['比心', Heart, '谢谢你！'], ['集合', MapPin, '到我这里来！']]
 const prefix = 'skyrift-v1-'
 const style = `
@@ -83,7 +84,7 @@ function companion() {
     tex.needsUpdate = true
   }
   title()
-  return { hero, title, dispose() {
+  return { hero, flag, title, dispose() {
     tex.dispose()
     flag.material.dispose()
     flag.removeFromParent()
@@ -132,7 +133,8 @@ export function createParty(scene, container, toast) {
 
   function transmit(s, packet) {
     if (s !== current || !s.send) return
-    try { s.send(packet) }
+    // A v0.2 client ignores extended poses, so keep its original ground format.
+    try { s.send(packet[0] === 'pose' && !s.extended ? packet.slice(0, groundLength) : packet) }
     catch { finish(s, '连接已中断') }
   }
 
@@ -141,6 +143,11 @@ export function createParty(scene, container, toast) {
     if (msg[0] === 'bye') return finish(s, '同行者已离开')
     if (!s.ready) return
     s.seen = performance.now()
+    if (msg[0] === 'flight' && msg[1] === 1 && !s.extended) {
+      s.extended = true
+      if (latest) transmit(s, latest)
+      return
+    }
     if (msg[0] === 'emote') {
       const i = msg[1]
       if (!Number.isInteger(i) || i < 0 || i >= emotes.length || s.seen - s.lastEmote < 650) return
@@ -151,12 +158,15 @@ export function createParty(scene, container, toast) {
       clearTimeout(s.labelTimer)
       s.labelTimer = setTimeout(() => { if (s === current) remote.title() }, 3500)
     }
-    if (msg[0] !== 'pose' || msg.length !== 11 || !msg.slice(1).every(Number.isFinite)) return
+    if (msg[0] !== 'pose' || (msg.length !== groundLength && msg.length !== flightLength)) return
+    if (!msg.slice(1).every(Number.isFinite)) return
     const [, x, y, z, yaw] = msg
-    if (Math.abs(x) > 180 || Math.abs(z) > 180 || Math.abs(y) > 40) return
+    if (Math.abs(x) > 192 || Math.abs(z) > 192 || y < 0 || y > 98) return
     s.target.set(x, y, z)
     s.yaw = yaw
-    motions.forEach((key, i) => { s.anim[key] = THREE.MathUtils.clamp(msg[i + 5], 0, 1) })
+    motions.forEach((key, i) => { s.anim[key] = THREE.MathUtils.clamp(msg[i + 5] ?? 0, 0, 1) })
+    s.anim.bank = THREE.MathUtils.clamp(msg[12] ?? 0, -1, 1)
+    s.anim.crowned = msg[13] === 1
     const root = remote.hero.root
     if (!s.placed || root.position.distanceToSquared(s.target) > 100) {
       root.position.copy(s.target)
@@ -179,6 +189,7 @@ export function createParty(scene, container, toast) {
     }, 3000)
     draw()
     toast('已结伴 · 双人同行')
+    transmit(s, ['flight', 1])
     if (latest) transmit(s, latest)
   }
 
@@ -367,7 +378,8 @@ export function createParty(scene, container, toast) {
     s.elapsed += dt
     if (!latest || s.elapsed >= .065) {
       s.elapsed = 0
-      latest = ['pose', pos.x, pos.y, pos.z, heroRoot.rotation.y, ...motions.map(k => Number(anim[k]) || 0)]
+      latest = ['pose', pos.x, pos.y, pos.z, heroRoot.rotation.y,
+        ...motions.map(k => Number(anim[k]) || 0), Number(anim.bank) || 0, anim.crowned ? 1 : 0]
       if (s.ready) transmit(s, latest)
     }
     if (!s.placed || !remote) return
@@ -378,12 +390,20 @@ export function createParty(scene, container, toast) {
     root.rotation.y += Math.atan2(Math.sin(diff), Math.cos(diff)) * alpha
     const d = pos.distanceTo(root.position)
     root.visible = d > .46
-    if (root.visible) remote.hero.update(t, dt, s.anim)
+    if (root.visible) {
+      remote.flag.position.y = 2.31 + (s.anim.crowned ? .28 : 0) + .45 * s.anim.flight
+      remote.hero.update(t, dt, s.anim)
+    }
     if (distanceNode && s.elapsed === 0) {
-      const dx = root.position.x - pos.x, dz = root.position.z - pos.z
+      const dx = root.position.x - pos.x, dy = root.position.y - pos.y, dz = root.position.z - pos.z
       const bearing = (Math.round(Math.atan2(dx, -dz) * 4 / Math.PI) + 8) % 8
       const dir = ['北', '东北', '东', '东南', '南', '西南', '西', '西北'][bearing]
-      distanceNode.textContent = d < 1 ? '同行者就在身边' : '同行者在' + dir + '方 · ' + Math.round(d) + ' 米'
+      const high = dy > 0 ? '上' : '下'
+      const vertical = Math.hypot(dx, dz) < 1
+      const bearingText = vertical ? '正' + high : dir
+      const altitude = !vertical && Math.abs(dy) >= 3 ? ' · ' + (dy > 0 ? '高' : '低') + Math.round(Math.abs(dy)) + ' 米' : ''
+      const label = d < 1 ? '同行者就在身边' : '同行者在' + bearingText + '方 · ' + Math.round(d) + ' 米' + altitude
+      if (distanceNode.textContent !== label) distanceNode.textContent = label
     }
   }
 

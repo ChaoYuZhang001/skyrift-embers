@@ -1,5 +1,5 @@
 import * as T from 'three'
-import {createElement,Map as MapIcon,Users,BookOpen,Volume2,VolumeX,Settings,Wind,Sparkles,Feather,ChevronsUp,WandSparkles,SkipForward,ChevronDown,X,Maximize,Home,ArrowLeftRight,Copy,Download,Orbit,Plus,MessageCircle,Compass} from 'lucide'
+import {createElement,Map as MapIcon,Users,BookOpen,Volume2,VolumeX,Settings,Wind,Sparkles,Feather,ChevronsUp,WandSparkles,SkipForward,ChevronDown,X,Maximize,Home,ArrowLeftRight,Copy,Download,Orbit,Plus,MessageCircle,Compass,ChevronsDown,PlaneLanding,Sun,Moon,Star} from 'lucide'
 import {createHero} from './hero.js'
 import {createCity} from './city.js'
 import {createParty} from './party.js'
@@ -7,7 +7,10 @@ import {world,onLand,zone} from './world.js'
 import {createAdventure} from './adventure.js'
 import {planner} from './route.js'
 import {createSound} from './sound.js'
-import {drawMap,names} from './atlas.js'
+import {islands,gap,platform,summit,createFlight} from './skyways.js'
+import {highlands} from './highlands.js'
+import {createOrrery} from './orrery.js'
+import {drawMap,names,selectDestination} from './atlas.js'
 import {get,set,decode,encode,valid} from './save.js'
 import {unpack,paintQR,transferLink} from './transfer.js'
 import {createCinema} from './cinema.js'
@@ -15,7 +18,7 @@ import {createLanterns} from './lanterns.js'
 performance.mark('game-start')
 
 const $=id=>document.getElementById(id)
-const icons={atlas:MapIcon,talents:Orbit,party:Users,journal:BookOpen,audio:Volume2,menu:Settings,settings:Settings,
+const icons={flight:Feather,north:ChevronDown,sun:Sun,moon:Moon,star:Star,orrery:Orbit,atlas:MapIcon,talents:Orbit,party:Users,journal:BookOpen,audio:Volume2,menu:Settings,settings:Settings,
   skill:Sparkles,attack:WandSparkles,jump:ChevronsUp,dodge:Wind,interact:MessageCircle,skip:SkipForward,next:ChevronDown,
   close:X,screen:Maximize,back:Home,transfer:ArrowLeftRight,copy:Copy,restore:Download,trace:Compass}
 function showText(el,s){if(el.textContent!==s)el.textContent=s}
@@ -86,14 +89,21 @@ let yaw=data?.yaw??0,pitch=.314,zoom=5.82,shake=0,fall=0,dodge=0,rollAngle=0
 let elapsed=0,panel='',cut=null,loaded=false,freezeSave=false,lastStep=0,autoYaw=null
 const keys=new Set(),pulses=new Set(),held=new Set(),stick={x:0,y:0,id:null}
 let drag=null,speed=0,travel=0,anim={}
-let cinema
-function snapshot(){return {v:1,x:p.x,z:p.z,yaw,face:player.rotation.y,a:game.serialize(),lit:lanterns.lit}}
+let cinema,landscape
+const fly=createFlight(p,player,walls,play,toast,save,data)
+const dial=createOrrery($('orrery'),play,(o,memory)=>{
+ menu()
+ fly.align(o.id)
+ story({title:o.name+' · 星盘',lines:[memory,...(fly.stars===7?['星图已合。风里，传来一双金翼舒展的声音。']:[])],x:o.x,z:o.z,alt:o.y})
+ if(fly.stars===7)toast('获得鎏金羽翼 · 飞行更快，冲刺冷却缩短')
+})
+function snapshot(){return {v:1,x:p.x,z:p.z,yaw,face:player.rotation.y,a:game.serialize(),lit:lanterns.lit,stars:fly.stars,air:fly.flying?max(1,p.y):0}}
 function save(){
  if(loaded&&!freezeSave&&!set(snapshot()))toast('浏览器未能保存，请使用进度码')
 }
 function respawn(){
  route=[];lock=false
- p.set(0,0,22);yaw=0;autoYaw=null;player.rotation.y=0;fall=dodge=speed=0;pitch=.314
+ fly.reset();p.set(0,0,22);yaw=0;autoYaw=null;player.rotation.y=0;fall=dodge=speed=0;pitch=.314
 }
 function play(name){
  if(name==='hurt')shake=.22
@@ -112,7 +122,7 @@ function story(info){
    $('toast').classList.remove('shown')
  }
  cinema??=createCinema(scene)
- clearKeys();autoYaw=null;speed=0;fall=dodge=p.y=0
+ clearKeys();autoYaw=null;speed=0;fall=dodge=0;p.y=fly.height
  cut={...info,start:elapsed,focus:elapsed,index:0}
  $('story').hidden=false;$('ui').hidden=true
  showText($('dialogue').querySelector('b'),info.title)
@@ -138,7 +148,7 @@ const game=createAdventure(scene,{sound:play,toast,save,respawn,story},data?.a),
 const lanterns=createLanterns(scene,data?.lit,toast,play)
 const party=createParty(scene,$('party'),toast)
 performance.mark('systems-ready')
-const menus={atlas:'浮光王域',talents:'旅者天赋',journal:'旅途记录',party:'同行',settings:'设置',incoming:'接续旅程'}
+const menus={orrery:'星盘',atlas:'浮光王域',talents:'旅者天赋',journal:'旅途记录',party:'同行',settings:'设置',incoming:'接续旅程'}
 function talents(){
  showText($('stat'),'等级 '+s.level+'　·　经验 '+s.xp+' / '+s.nextXp+'　·　天赋点 '+s.points)
  $('traits').replaceChildren()
@@ -166,8 +176,10 @@ function menu(id=''){
    $('atlasInfo').textContent=s.questTitle+'　·　'+s.objective
  }
  if(id==='journal'){
+   $('skyStatus').textContent=fly.stars===7?'鎏金羽翼 · 已获得':'星盘　'+fly.count+' / 3　·　'+fly.next().name
+   $('skyTrack').hidden=fly.stars===7||!!s.enemy||!!s.raceTime
    $('nightStatus').textContent=lanterns.lit===3?'三灯重明 · 已获得引路星':('晨曦城 · '+(lanterns.available?'星夜':'入夜后可追踪')+'　'+lanterns.lit+' / 3')
-   $('nightTrack').hidden=!lanterns.available
+   $('nightTrack').hidden=!lanterns.available||fly.flying||!!fly.height
    $('nightTrack').lastChild.textContent=lanterns.tracking?'取消追踪':'追踪'
    let el=$('journal')
    el.querySelector('h2').textContent=s.questTitle
@@ -187,6 +199,11 @@ function menu(id=''){
 }
 for(const b of document.querySelectorAll('[data-panel]'))b.onclick=()=>menu(b.dataset.panel)
 $('close').onclick=()=>menu()
+$('large').onclick=e=>{
+ const target=selectDestination($('large'),e)
+ if(target){menu();depart(target)}
+}
+$('skyTrack').onclick=()=>{menu();depart(fly.next())}
 $('nightTrack').onclick=()=>{
  route=[];autoYaw=null;lanterns.toggle();menu()
  if(lanterns.tracking)requestAnimationFrame(()=>{if(lanterns.tracking&&s.target?.type==='lamp')trace()})
@@ -251,7 +268,20 @@ function readLink(){
  offer(transfer)
 }
 addEventListener('hashchange',readLink)
+function depart(target){
+ if(s.enemy||s.raceTime){toast('挑战中无法起飞');return}
+ route=[];lock=false;autoYaw=null;fall=dodge=speed=0
+ if(lanterns.tracking)lanterns.toggle()
+ if(target)fly.steer(target)
+ else if(fly.flying)fly.land()
+ else fly.takeoff()
+}
 function trace(){
+ if(fly.flying||fly.height){
+   if(!fly.flying&&gap(p,fly.next())<3.5){pulses.add('interact');return}
+   depart(fly.next())
+   return
+ }
  if(!s.target)return
  if(s.enemy){
    lock=!lock
@@ -267,7 +297,7 @@ function trace(){
 }
 $('trace').onclick=trace
 const hot={KeyM:'atlas',KeyC:'talents',KeyP:'party',KeyJ:'journal',Escape:'settings'}
-const act={KeyF:'interact',KeyE:'interact',KeyQ:'skill',KeyK:'attack',Space:'jump',ShiftLeft:'dodge',ShiftRight:'dodge'}
+const act={KeyV:'flight',KeyF:'interact',KeyE:'interact',KeyQ:'skill',KeyK:'attack',Space:'jump',ShiftLeft:'dodge',ShiftRight:'dodge'}
 addEventListener('keydown',e=>{
  if(e.code==='Escape'){if(cut)next(true);else menu(panel?'':'settings');return}
  if(e.ctrlKey||e.metaKey||e.altKey||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return
@@ -275,6 +305,7 @@ addEventListener('keydown',e=>{
  if(e.code==='Space'||e.code.startsWith('Arrow'))e.preventDefault()
  if(e.repeat)return
  if(cut){if(['Enter','KeyF','Space','KeyE'].includes(e.code))next();return}
+ if(panel==='orrery'&&/^Digit[123]$/.test(e.code)){dial.rotate(Number(e.code.at(-1))-1);return}
  if(hot[e.code])return menu(hot[e.code])
  if(panel)return
  if(e.code==='KeyT')trace()
@@ -326,6 +357,12 @@ canvas.onlostpointercapture=()=>drag=null
 canvas.onwheel=e=>{zoom=clamp(zoom+.004*e.deltaY,3.7,9)}
 function walk(dx,dz){
  let x=p.x+dx,z=p.z+dz
+ if(fly.height){
+   if(platform(x,z)===fly.height){p.x=x;p.z=z}
+   else if(platform(x,p.z)===fly.height)p.x=x
+   else if(platform(p.x,z)===fly.height)p.z=z
+   return
+ }
  if(!onLand(x,z)){
    if(onLand(p.x,z))x=p.x
    else if(onLand(x,p.z))z=p.z
@@ -362,6 +399,21 @@ function simulate(dt){
    if(route.length)autoYaw=null
    route=[]
  }
+ if(pulses.has('flight'))depart()
+ if(fly.flying){
+   const manual=desired>.1
+   if(pulses.has('attack')||pulses.has('interact'))fly.land()
+   if(fly.goal&&!drag&&!steering){
+     const a=atan2(p.x-fly.goal.x,p.z-fly.goal.z)
+     yaw=turn(yaw,a,1-Math.exp(-dt*3.4))
+   }
+   const rise=Number(held.has('jump')||!!down('Space')),dive=Number(held.has('skill')||!!down('KeyQ'))
+   fly.move(dt,{x,y,yaw,rise,dive,dash:pulses.has('dodge'),manual})
+   pulses.clear()
+   game.update(dt,elapsed,player,{})
+   anim={speed:0,...fly.animate(dt)}
+   return
+ }
  if(route.length){
    while(route.length&&hypot(p.x-route[0].x,p.z-route[0].z)<.82)route.shift()
    if(hypot(p.x-s.target.x,p.z-s.target.z)<2.42)route=[]
@@ -391,12 +443,19 @@ function simulate(dt){
    if(speed>.4&&!fall&&elapsed-lastStep>.305){play('step');lastStep=elapsed}
  }
  if(fall){fall+=dt/.81;if(fall>=1){fall=0;play('land')}}
- p.y=6.3*fall*(1-fall)
+ p.y=fly.height+6.3*fall*(1-fall)
+ if(fly.height&&actions.interact){
+   const o=summit(p.x,p.z)
+   if(o&&gap(p,o)<3.65&&!(fly.stars&1<<o.id)){
+     menu('orrery');$('heading').textContent=o.name+' · 星盘';dial.open(o)
+   }
+   actions.interact=false
+ }
  if(actions.interact&&lanterns.interact(elapsed)){
    actions.interact=false;route=[];autoYaw=null;save()
  }
  game.update(dt,elapsed,player,actions)
- anim={speed,attack:s.attack,skill:s.skill,hurt:s.hurt,jump:fall,dodge}
+ anim={speed,attack:s.attack,skill:s.skill,hurt:s.hurt,jump:fall,dodge,...fly.animate(dt)}
 }
 const pivot=new T.Vector3(),pos=new T.Vector3(),look=new T.Vector3(),aim=new T.Vector3()
 function cameraFrame(dt){
@@ -404,34 +463,68 @@ function cameraFrame(dt){
  if(cut){
    cinema.frame(cut,elapsed,player,camera,pos,look)
  }else{
-   const lift=s.enemy?.19:0,ang=pitch+lift
-   pivot.set(p.x,1.13+p.y*.52,p.z)
+   const g=fly.glide,lift=s.enemy?.19:0,ang=min(1.39,pitch+lift+g*(fly.descending?.42:.17))
+   pivot.set(p.x,1.13+p.y-(fly.flying?0:(p.y-fly.height)*.48),p.z)
    let length=zoom*(s.enemy?1.33:1)*(camera.aspect>1.92?1.09:1)
-   for(let o of walls){
+   length+=g*(max(camera.aspect<.8?10.4:7.9,zoom+1.8)-length)+fly.boost*.7
+   if(p.y<4)for(let o of walls){
      let x=o.x-p.x,z=o.z-p.z,d=x*sin(yaw)+z*cos(yaw)
      if(d<=0||d>length+o.r||o.r<.75)continue
      let side=x*cos(yaw)-z*sin(yaw)
      if(Math.abs(side)<o.r+.2)length=min(length,max(1.52,(d-Math.sqrt((o.r+.2)**2-side**2)-.25)/cos(ang)))
    }
    pos.set(p.x+length*sin(yaw)*cos(ang),pivot.y+length*sin(ang),p.z+length*cos(yaw)*cos(ang))
-   let targetPitch=ang-(s.enemy?.14:.277)+min(.4,max(0,1.24/length-.225))
+   let targetPitch=ang-(s.enemy?.14:.277)+g*.087+min(.4,max(0,1.24/length-.225))
    look.set(pos.x-sin(yaw)*cos(targetPitch)*10,pos.y-sin(targetPitch)*10,pos.z-cos(yaw)*cos(targetPitch)*10)
  }
  camera.position.copy(pos)
  camera.position.x+=shake*sin(elapsed*91);camera.position.y+=shake*.7*cos(elapsed*74)
  camera.lookAt(look);camera.updateMatrixWorld()
 }
+function skyGuide(){
+ s.stars=fly.stars
+ if(!fly.flying&&!fly.height)return
+ const o=fly.next()
+ const here=summit(p.x,p.z)
+ s.target=o
+ s.questTitle=fly.stars===7?'鎏金羽翼':'云上星图　'+fly.count+' / 3'
+ s.objective=fly.descending?'正在降落':fly.goal?'飞往'+o.name:o.type==='port'?'返回晨曦城':'点亮'+o.name+'的星盘'
+ s.interact=!fly.flying&&here&&gap(p,here)<3.65&&!(fly.stars&1<<here.id)?'转动星盘':''
+}
+let airUI=false
+function aerialControls(){
+ if(fly.flying!==airUI){
+   airUI=fly.flying
+   $('ui').classList.toggle('airborne',airUI)
+   $('altimeter').hidden=!airUI
+   for(const [name,icon,title] of airUI?
+     [['attack',PlaneLanding,'降落  V'],['skill',ChevronsDown,'下降  Q'],['jump',ChevronsUp,'爬升  空格'],['dodge',Wind,'冲刺  Shift']]:
+     [['attack',WandSparkles,'光刃  K 或鼠标左键'],['skill',Sparkles,'星潮  Q'],['jump',ChevronsUp,'跳跃  空格'],['dodge',Wind,'闪避  Shift']]){
+     const b=document.querySelector('[data-action='+name+']')
+     b.firstChild.replaceWith(createElement(icon))
+     b.title=title;b.setAttribute('aria-label',title)
+   }
+ }
+ if(airUI){
+   showText($('altimeter').querySelector('span'),Math.round(p.y)+' m')
+   showText($('altimeter').querySelector('em'),Math.round(fly.speed)+' m/s')
+ }
+ document.querySelector('[data-action=dodge]').style.opacity=airUI&&fly.cooldown?.55:1
+}
 const action=$('action'),marker=$('marker'),enemy=$('enemy'),skill=document.querySelector('[data-action=skill] span')
 function hud(){
- $('trace').classList.toggle('tracking',route.length>0||lock)
- showText($('area'),names[zone(p.x,p.z)])
+ aerialControls()
+ const hint=fly.goal?'停止飞行导航':fly.flying||fly.height?'追踪星图':'追踪目标  T'
+ if($('trace').title!==hint){$('trace').title=hint;$('trace').setAttribute('aria-label',hint)}
+ $('trace').classList.toggle('tracking',route.length>0||lock||!!fly.goal)
+ showText($('area'),summit(p.x,p.z)?.name||(fly.flying?'云上航道':names[zone(p.x,p.z)]))
  showText($('level'),'Lv. '+s.level)
  showText($('health'),Math.ceil(s.hp)+' / '+s.maxHp)
  $('hp').style.width=s.hp/s.maxHp*100+'%'
  $('xp').style.width=s.xp/s.nextXp*100+'%'
  $('unspent').hidden=!s.points;showText($('unspent'),String(s.points))
  showText($('quest'),s.questTitle);showText($('objective'),s.objective)
- showText(skill,s.skillCooldown>0?s.skillCooldown.toFixed(1):'')
+ showText(skill,!fly.flying&&s.skillCooldown>0?s.skillCooldown.toFixed(1):'')
  action.hidden=!s.interact;showText(action.querySelector('span'),s.interact)
  enemy.hidden=!s.enemy
  if(s.enemy){
@@ -441,9 +534,9 @@ function hud(){
  let target=s.target
  marker.hidden=true
  if(target){
-   let d=hypot(p.x-target.x,p.z-target.z),meters=Math.round(d)+' m'
+   let d=hypot(p.x-target.x,p.z-target.z,(fly.flying||fly.height)?p.y-target.y:0),meters=Math.round(d)+' m'
    showText($('distance'),meters)
-   aim.set(target.x,target.type==='lamp'?5.12:target.type==='shrine'?3.25:s.enemy?.boss?5.5:2.42,target.z).project(camera)
+   aim.set(target.x,target.y!==undefined?target.y+4.9:target.type==='lamp'?5.12:target.type==='shrine'?3.25:s.enemy?.boss?5.5:2.42,target.z).project(camera)
    if(aim.z<1&&aim.z>-1&&Math.abs(aim.x)<.95&&Math.abs(aim.y)<.7&&d>3.4){
      marker.hidden=false;marker.style.left=(aim.x+1)*50+'%';marker.style.top=(1-aim.y)*50+'%'
      showText(marker.lastChild,meters)
@@ -462,10 +555,13 @@ function frame(now){
    hero.update(elapsed,dt,cut?{}:anim)
    city.update(elapsed,dt)
    cameraFrame(dt)
-   terrain.update(elapsed,p,camera,options.period)
+   terrain.update(elapsed,p,camera,options.period,platform(p.x,p.z))
+   if(loaded||p.y>0)landscape??=highlands(scene,islands)
+   landscape?.(elapsed,fly.stars,p)
    lanterns.update(elapsed,terrain.night,p,s,!!cut)
+   skyGuide()
    if(!cut&&now-lastHud>48){hud();lastHud=now}
-   sound.update(dt,zone(p.x,p.z),!!s.enemy)
+   sound.update(dt,fly.flying?7:fly.height?4+summit(p.x,p.z).id:zone(p.x,p.z),!!s.enemy,fly.glide,min(1,fly.speed/29))
    if(elapsed-lastSave>4){save();lastSave=elapsed}
  }
  party.update(dt,elapsed,player,anim)

@@ -268,6 +268,15 @@ export function createCinema(scene){
         spiral(cx,.2,cz,12,3.73,west?tide:0xff8b65,d)
         sparks(cx,.2,cz,6,12,west?tide:0xff8b65,d)
       }
+    }else if(cut.alt){
+      const h=cut.alt, a=f+.83-u*1.66+drift
+      const r=(index?19+10*u:13.1-u*1.4)*portrait
+      pos.set(x+sin(a)*r,h+(index?7+u*12:3.3+u*2.8),z+cos(a)*r)
+      look.set(x,h+3.35,z)
+      lens=index?46:49
+      echo(x,h+.12,z,6,dawn,t)
+      spiral(x,h+.12,z,3.8,4.5,tide,d)
+      sparks(x,h+.1,z,4,10,dawn,t,96)
     }else if(title==='沉钟殿'){
       const a=PI+(index?-.21+.33*u:.65-.44*u)
       const cz=z-2.7

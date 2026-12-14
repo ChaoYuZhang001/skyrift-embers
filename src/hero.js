@@ -674,7 +674,8 @@ function mantle(chest) {
   cloth.receiveShadow = true
   cloth.name = 'Embroidered mantle'
   chest.add(cloth)
-  return (t,flow,turn) => {
+  return (t,flow,turn,tilt) => {
+    cloth.rotation.x=tilt*.71
     let n = 0
     for(const s of sides) {
       for(let j=0;j<=rows;j++) {
@@ -731,6 +732,183 @@ function sigil(palm) {
   return mesh
 }
 
+// Feather roots overlap the arch. Each vane lifts in the middle and tapers
+// to a different point on the trailing edge, leaving a deep, scalloped fan.
+function plume(a, start, mid, tip, width, palette, vein = true) {
+  const [x,y,z] = start, [cx,cy,cz] = mid, [tx,ty,tz] = tip
+  const cross = [-1,-.91,-.4,-.045,0,.045,.36,.93,1]
+  const widths = [.072,.59,.91,1,.98,.87,.73,.57,.38,.19,.003]
+  let index = a.pos.length/3
+  for(let i=0;i<widths.length;i++) {
+    const u=i/(widths.length-1), v=1-u
+    const dx=(cx-x)*v+(tx-cx)*u, dy=(cy-y)*v+(ty-cy)*u
+    const k=width*widths[i]/Math.hypot(dx,dy)
+    const xx=x*v*v+2*v*u*cx+u*u*tx
+    const yy=y*v*v+2*v*u*cy+u*u*ty
+    const zz=z*v*v+2*v*u*cz+u*u*tz
+    for(let j=0;j<cross.length;j++) {
+      const p=cross[j]
+      const edge=abs(p)>.95, shaft=vein && j===4 && i>1 && i<9
+      const notch = i>5 && i%2===0 && edge ? .81 : 1
+      const arc=(1-abs(p))*.32 + (shaft?.047:0)
+      const color = shaft ? light : palette[i]
+      a.point(xx-k*dy*p*notch,yy+k*dx*p*notch,zz+arc*width*widths[i],
+        color,edge?.57:p<0?.84:1.22)
+      if(j && i) {
+        const n=index-cross.length
+        a.indices.push(n-1,index-1,index,n-1,index,n)
+      }
+      index++
+    }
+  }
+}
+
+function wingGeometry() {
+  const a = new Form()
+  const flight = [ink,blue,0x19608a,0x138ca8,0x20baca,0x6de6e1,0xb8fbf2,0xe1f6ff,pearl,light,pearl]
+  const shadow = [ink,ink,blue,0x26568d,0x317db1,0x43b1d7,0x80dbe7,0xb7f4ff,0xe0f5ff,ice,pearl]
+  const cover = [ink,blue,lapis,0x59a6bc,0x87dfed,0xd5f7fb,pearl,light,gold,brass,light]
+  const tips = [
+    [.34,-.41,.39],[.51,-.49,.43],[.69,-.53,.48],[.91,-.54,.51],
+    [1.14,-.5,.56],[1.37,-.44,.57],[1.56,-.37,.57],[1.77,-.26,.55],
+    [1.94,-.13,.55],[2.08,.025,.53],[2.17,.215,.49],[2.26,.413,.42],
+    [2.23,.628,.35],[2.24,.902,.27]
+  ]
+  for (let i=0;i<tips.length;i++) {
+    const u=i/(tips.length-1)
+    const [x,y,z]=tips[i]
+    const rx=.057+1.07*u, ry=.04+.49*sin(1.45*u)
+    plume(a,[rx,ry,.018+u*.026],[(rx+x)*.5+.06,(ry+y)*.5-.28*u+.054,.185+u*.11],
+      tips[i],.143+.051*sin(PI*u),i%3===1 ? shadow : flight,i%2===1)
+  }
+  for (let i=0;i<12;i++) {
+    const u=i/11, rx=.075+.973*u, ry=.053+.51*sin(1.52*u)
+    const tx=.241+1.63*u, ty=-.232+.18*u+.634*u*u
+    plume(a,[rx,ry,.086+u*.043],[(rx+tx)*.5+.023,ry*.46+ty*.54-.065*u,.267],
+      [tx,ty,.419-u*.055],.12+.044*sin(PI*u),i%2 ? shadow : flight)
+  }
+  for(let i=0;i<10;i++) {
+    const u=i/9
+    const x=.059+1.019*u,y=.052+.508*sin(1.63*u)
+    plume(a,[x,y,.166],[x+.067+u*.096,y-.104,.319],
+      [x+.178+.232*u,y-.262+.191*u,.376],.088,cover,false)
+  }
+  // Lacquered spar, gold crest and turquoise stones at the two joints.
+  const arch=[
+    [-.047,-.043,0,.074,.072],[.137,.071,.137,.13,.087],
+    [.372,.274,.174,.14,.071],[.537,.395,.21,.117,.065],
+    [.806,.507,.226,.117,.052],[1.038,.539,.245,.071,.053],
+    [1.363,.599,.27,.057,.027],[1.641,.664,.278,.011,.008],[1.764,.735,.278,.001,.001]
+  ]
+  a.strand(blue,arch,10,[0,1,0])
+  for (const s of sides) {
+    a.strand(gold,arch.map(([x,y,z,w,d],j)=>[
+      x,y+s*w*.89,z+d*.5,min(.025,w*.53),min(.022,d*.5),.87+.25*sin(j*1.44)
+    ]),7,[0,1,0])
+  }
+  a.strand(light,arch.map(([x,y,z,w,d])=>[x,y,z+d,w*.083,.006]),6,[0,1,0])
+  for (const [x,y,z,r] of [[.178,.091,.224,.103],[.785,.524,.268,.086],[1.098,.557,.3,.042]]) {
+    a.oval(brass,x,y,z,r,r,r*.46,14)
+    a.oval(ink,x,y,z+.021,r*.84,r*.84,r*.48,14)
+    a.gem(x,y,z+.046,r*.74)
+    for(const s of sides) a.strand(light,[
+      [x+s*r*.47,y-r*.74,z+.049,.004,.005],
+      [x+s*r*.83,y,z+.048,.012,.01],
+      [x+s*r*.62,y+r*.6,z+.057,.009,.01],
+      [x+s*r*.38,y+r*1.52,z+.051,.001,.001]
+    ])
+  }
+  for (let i=0;i<4;i++) {
+    const x=.39+i*.143, y=.377+i*.061
+    plume(a,[x,y,.243],[x+.042,y+.095,.272],[x+.128+i*.082,y+.246-i*.022,.222],
+      .037+i*.005,cover,false)
+  }
+  for(let i=0;i<5;i++) {
+    const x=1.18+i*.137,y=.576+i*.033
+    a.strand(i%2?light:gold,[[x,y,.281,.009,.012],[x+.128,y+.044,.323,.017,.018],
+      [x+.29,y+.113,.312,.009,.014],[x+.431,y+.235,.301,.0005,.0005]],6,[0,1,0])
+  }
+  // Suprathin silk pennants share the feather mesh and flex more than bone.
+  const ribbons = a.pos.length/3
+  for (const lane of [0,1]) {
+    let index=a.pos.length/3
+    for(let j=0;j<=22;j++) {
+      const u=j/22
+      const x=.785+u*(.746+lane*.167)+.08*sin(u*tau)
+      const y=.5-u*(1.41+lane*.122)-.085*sin(u*PI)
+      const z=.302+u*(.656+lane*.281)
+      const w=(.032+.02*lane)*(.84+.29*sin(u*PI))*(j===22?.02:1)
+      for(const v of [-1,-.76,.76,1]) {
+        a.point(x+v*w,y+v*w*.53,z,abs(v)===1?light:lane?red:ruby,1)
+        if(j && v!==-1) a.indices.push(index-5,index-1,index,index-5,index,index-4)
+        index++
+      }
+    }
+  }
+  return {form:a,ribbons}
+}
+
+function skyWings(chest,material) {
+  const {form,ribbons} = wingGeometry()
+  const group=joint(chest,'Sunwings',0,.422,.149)
+  const wing=form.mesh(group,material)
+  wing.name='Starboard'
+  const geometry=wing.geometry
+  geometry.boundingSphere=new T.Sphere(V(1.01,0,.16),2.24)
+  const other=wing.clone()
+  other.scale.x=-1
+  other.name='Port'
+  group.add(other)
+  const position=geometry.attributes.position
+  position.setUsage(T.DynamicDrawUsage)
+  const base=position.array.slice()
+  const blueTone=geometry.attributes.color
+  let goldTone
+  function gilded() {
+    if(goldTone) return goldTone
+    goldTone=blueTone.clone()
+    for(let i=0;i<goldTone.count;i++) {
+      const red=blueTone.getX(i),green=blueTone.getY(i),blue=blueTone.getZ(i)
+      if(blue>red || green>red) {
+        const v=max(green,blue*.64)
+        goldTone.setXYZ(i,.055+v*1.47,.017+v*v*.688+.107*v,.031+.48*red*red)
+      }
+    }
+    return goldTone
+  }
+  return (t,flight,bank,crown,tilt)=>{
+    group.visible=flight>.002
+    if(!group.visible) return
+    const palette=crown?gilded():blueTone
+    if (geometry.attributes.color!==palette) geometry.setAttribute('color',palette)
+    const phase=t*2.65+.36*sin(t*1.46)
+    const flap=sin(phase)*.046 + sin(t*5.3)*.014
+    group.rotation.x=tilt+.045*sin(phase+.9)
+    const fold=1-flight
+    group.scale.set(flight**.57,flight**.72,flight**.72)
+    for (const side of sides) {
+      const mesh=side<0?other:wing
+      mesh.position.x=side*.167
+      mesh.rotation.set(.025*side*bank,-side*(fold*1.03+.072),
+        side*(fold*.535+flap)-.048*bank,'ZXY')
+    }
+    // Both halves share a buffer. Lag the wing tip behind the leading edge
+    // and let the hems trail through the air without extra draw calls.
+    for(let i=0;i<ribbons;i++) {
+      const n=i*3, x=base[n], y=base[n+1], z=base[n+2]
+      position.array[n+1]=y+x*x*.023*sin(phase-x*.95-z*.62)
+      position.array[n+2]=z+.028*x*sin(phase*.77-x*.6)
+    }
+    for(let i=ribbons;i<position.count;i++) {
+      const n=i*3, v=(i-ribbons)%92, u=Math.floor(v/4)/22
+      const wave=t*5.47-u*8.55+(i-ribbons>=92?1:0)
+      position.setXYZ(i,base[n]+u*(.145*sin(wave)-.27*bank),
+        base[n+1]+.087*u*sin(wave+1),base[n+2]+u*.126*cos(wave*.81))
+    }
+    position.needsUpdate=true
+  }
+}
+
 const clamp = n => min(1,max(0,n||0))
 export function createHero() {
   const root = new T.Group()
@@ -750,11 +928,14 @@ export function createHero() {
   })
   const legs = sides.map(s => sculptLeg(hips,material,s))
   const cape = mantle(chest)
+  let wings
   let pace = 0, gait = 0, flow = 0, turn = 0, yaw = null
   function update(t,dt,state={}) {
     const speed = clamp(state.speed), attack = clamp(state.attack), skill = clamp(state.skill)
     const hurt = sin(PI*clamp(state.hurt)), dodge = sin(PI*clamp(state.dodge))
-    const air = sin(PI*clamp(state.jump))
+    const flight=clamp(state.flight)
+    const bank=flight*T.MathUtils.clamp(Number(state.bank)||0,-1,1)
+    const air = sin(PI*clamp(state.jump))*(1-flight)
     const motion = min(.08,max(0,dt))
     gait += (speed-gait)*(1-Math.exp(-14*motion))
     const delta = root.rotation.y-(yaw??root.rotation.y)
@@ -762,25 +943,27 @@ export function createHero() {
     const angular = Math.atan2(sin(delta),cos(delta))
     turn += (T.MathUtils.clamp(angular/max(.01,motion)*.18,-1,1)-turn)*(1-Math.exp(-7*motion))
     pace = (pace + motion*(6+7.4*gait)) % tau
-    const stride = gait*(1-dodge)*(1-air)
+    const stride = gait*(1-dodge)*(1-air)*(1-flight)
     const step = sin(pace)*stride
     const cast = pow(max(0,sin(skill*PI)),.78)
     const hit = sin(attack*PI)
     const lunge = hit*Math.tanh(11*(attack-.33))
     const thrust = max(0,lunge)
     const breath = sin(t*2.14+.22*sin(t*.83))
-    const rest = (1-stride)*(1-cast)*(1-hit)*(1-air)*(1-dodge)
+    const rest = (1-stride)*(1-cast)*(1-hit)*(1-air)*(1-dodge)*(1-flight)
     const sway = (.023*sin(.82*t)+.014*sin(.49*t))*rest
-    flow += (clamp(.7*gait+.6*air+.86*dodge+.4*hit+.5*cast)-flow)*(1-Math.exp(-9*motion))
+    flow += (clamp(.7*gait+.6*air+.86*dodge+.4*hit+.5*cast+flight)-flow)*(1-Math.exp(-9*motion))
     hips.position.y = .926 - .039*stride - .034*stride*cos(pace*2)
       - .24*dodge - .045*hurt - .057*cast - .043*hit
     hips.position.x = .012*step+sway
-    hips.rotation.y = -.12*step + sway
+    hips.position.y += flight*.043*sin(t*2.65-.6)
+    const tilt=flight*(.36+.239*gait+.026*sin(t*1.76))
+    hips.rotation.set(-tilt,-.12*step+sway,-.36*bank,'ZXY')
     chest.rotation.set(-.015-.018*breath-.23*stride-.49*dodge-.12*air+.23*hurt-.15*thrust+.068*cast,
       step*.32+.49*lunge+.025*sin(t*1.86)+turn*.13,
-      -.03*step + .1*dodge - .07*hurt+.065*hit + turn*.18 - sway*1.42)
-    head.rotation.set(.02+.22*stride+.25*dodge+.035*sin(t*1.6),
-      -.16*step+.11*sin(t*.79)-.35*lunge+turn*.16,.022*breath-turn*.11)
+      -.03*step + .1*dodge - .07*hurt+.065*hit + turn*.18*(1-flight) - sway*1.42)
+    head.rotation.set(.02+.22*stride+.25*dodge+.035*sin(t*1.6)+tilt*.72,
+      -.16*step+.11*sin(t*.79)-.35*lunge+turn*.16-.18*bank,.022*breath-turn*.11+.15*bank)
     // Drive the ankle through its contact patch, then solve both leg segments.
     // At full extension the runner leaves the ground for the flight phase.
     const spread = .077+.12*cast+.06*dodge
@@ -799,6 +982,13 @@ export function createHero() {
       calf.rotation.x = -knee
       foot.rotation.set(knee-swing,0,-s*spread)
       foot.rotateX(toe)
+      if(flight) {
+        const drift=sin(t*2.19+s*1.28)
+        thigh.rotation.x+=(.058+s*.17+.064*drift-swing)*flight
+        thigh.rotation.z+=.081*s*flight+.108*bank
+        calf.rotation.x+=(knee-.44-s*.086+.06*drift)*flight
+        foot.rotation.x+=(-.6-foot.rotation.x)*flight
+      }
     }
     for (const {s,upper,lower,magic} of arms) {
       const punch = s>0 ? hit : 0
@@ -810,6 +1000,13 @@ export function createHero() {
         s*(.11+.13*stride+.18*air-.2*cast)+.43*thrust, s*(spread+.2*hit+1.14*cast-.2*extend))
       lower.rotation.set(.35+.75*stride-.16*step*s+.48*dodge+.49*air+.24*hurt+.83*punch-.78*extend+.54*cast,
         -.12*s, -.087*s + sway)
+      if(flight) {
+        const glide=flight*(1-max(cast,punch))
+        upper.rotation.x+=(-.54-upper.rotation.x+.052*sin(t*2.1))*glide
+        upper.rotation.z+=(s*.948-upper.rotation.z-.14*bank)*glide
+        lower.rotation.x+=(.136-lower.rotation.x)*glide
+        lower.rotation.z+=s*.064*glide
+      }
       const power = max(cast,s>0?hit:0)
       magic.visible = power>.012
       if(magic.visible) {
@@ -820,7 +1017,9 @@ export function createHero() {
     }
     material.emissive.setRGB(hurt*.44+cast*.034,cast*.135,cast*.17)
     expression(t,max(hit,cast),hurt,flow)
-    cape(t,flow,lunge+.58*turn)
+    cape(t,flow*(1-.47*flight),lunge+.58*turn+.33*bank,tilt)
+    if(flight && !wings) wings=skyWings(chest,material)
+    wings?.(t,flight,bank,!!state.crowned,tilt)
   }
   update(0,0)
   return {root,update}

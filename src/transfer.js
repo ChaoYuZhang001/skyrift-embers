@@ -1,6 +1,6 @@
 import QR from 'qrcode-generator'
 import {valid} from './save.js'
-import {lands,onLand} from './world.js'
+import {anchor,platform} from './skyways.js'
 
 const base='https://chaoyuzhang001.github.io/skyrift-embers/'
 const limit=37
@@ -18,14 +18,16 @@ export function pack(d){
  const a=d.a,bytes=new Uint8Array(limit),view=new DataView(bytes.buffer)
  bytes[0]=1
  view.setFloat32(1,d.x);view.setFloat32(5,d.z)
- if(!onLand(view.getFloat32(1),view.getFloat32(5))){
-   const [x,z]=lands.find(([a,b,r])=>Math.hypot(d.x-a,d.z-b)<r-.65)||[0,0]
+ if(!d.air&&platform(view.getFloat32(1),view.getFloat32(5))===null){
+   const {x,z}=anchor(d.x,d.z)
    view.setFloat32(1,d.x+(x-d.x)*.00001)
    view.setFloat32(5,d.z+(z-d.z)*.00001)
  }
  view.setFloat32(9,d.yaw%(Math.PI*2));view.setFloat32(13,d.face%(Math.PI*2))
  bytes[17]=a.level;bytes[18]=a.chapter;bytes[19]=a.shards
- bytes[20]=a.wave|((d.lit||0)<<2);bytes[21]=a.area+1
+ // Spare bits preserve the original 37-byte transfer format. Altitude uses two-metre steps.
+ bytes[20]=a.wave|((d.lit||0)<<2)|((d.stars||0)<<4)
+ bytes[21]=(a.area+1)|(Math.ceil((d.air||0)/2)<<2)
  view.setUint16(22,Math.ceil(a.hp));view.setUint16(24,a.xp)
  view.setUint16(26,a.raceBest);view.setUint32(28,a.runs)
  spec.forEach((name,i)=>bytes[i+32]=a.upgrades[name])
@@ -38,8 +40,9 @@ export function unpack(text){
    const bytes=Uint8Array.from(atob(text.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0))
    const v=new DataView(bytes.buffer)
    if(bytes[0]!==1||v.getUint16(35)!==checksum(bytes))return null
-   const d={v:1,x:v.getFloat32(1),z:v.getFloat32(5),yaw:v.getFloat32(9),face:v.getFloat32(13),lit:bytes[20]>>2,
-     a:{level:bytes[17],chapter:bytes[18],shards:bytes[19],wave:bytes[20]&3,area:bytes[21]-1,
+   const d={v:1,x:v.getFloat32(1),z:v.getFloat32(5),yaw:v.getFloat32(9),face:v.getFloat32(13),lit:(bytes[20]>>2)&3,
+     stars:bytes[20]>>4,air:(bytes[21]>>2)*2,
+     a:{level:bytes[17],chapter:bytes[18],shards:bytes[19],wave:bytes[20]&3,area:(bytes[21]&3)-1,
       hp:v.getUint16(22),xp:v.getUint16(24),raceBest:v.getUint16(26),runs:v.getUint32(28),
       upgrades:Object.fromEntries(spec.map((name,i)=>[name,bytes[32+i]]))}}
    return valid(d)&&pack(d)===text?d:null

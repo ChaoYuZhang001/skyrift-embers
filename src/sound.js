@@ -3,22 +3,29 @@
 const chords = [
   [38, 57, 62, 65, 76], [34, 53, 60, 62, 69], [41, 57, 60, 67, 72],
   [36, 55, 62, 64, 69], [43, 58, 62, 65, 69], [33, 52, 55, 60, 64],
-  [38, 57, 62, 66, 76], [31, 55, 59, 62, 69], [40, 55, 59, 62, 69]
+  [38, 57, 62, 66, 76], [31, 55, 59, 62, 69], [40, 55, 59, 62, 69],
+  [45, 57, 64, 71, 73], [35, 54, 62, 66, 73], [36, 55, 64, 71, 78]
 ]
 const score = [
   { bpm: 78, changes: [6, 7, 8, 6, 7, 3, 7, 6], motif: [2, 4, -1, 3, 2, -1, 1, -1] },
   { bpm: 92, changes: [0, 3, 2, 3, 1, 2, 4, 5], motif: [1, -1, 3, 2, -1, 4, 2, -1] },
   { bpm: 70, changes: [2, 3, 0, 1, 4, 2, 3, 0], motif: [4, -1, -1, 2, 3, -1, 4, 1] },
-  { bpm: 66, changes: [0, 5, 1, 4, 0, 1, 4, 5], motif: [2, -1, -1, 1, -1, -1, 3, 2] }
+  { bpm: 66, changes: [0, 5, 1, 4, 0, 1, 4, 5], motif: [2, -1, -1, 1, -1, -1, 3, 2] },
+  { bpm: 84, changes: [11, 7, 10, 6, 8, 11, 7, 9], motif: [1, 2, -1, 4, -1, 3, 2, -1] },
+  { bpm: 64, changes: [10, 8, 7, 9, 10, 6, 8, 7], motif: [4, -1, -1, 3, -1, 1, -1, -1] },
+  { bpm: 102, changes: [9, 10, 7, 6, 8, 7, 10, 9], motif: [2, -1, 1, 2, -1, 3, 4, -1] },
+  { bpm: 88, changes: [7, 6, 9, 10, 7, 11, 8, 6], motif: [2, -1, -1, 4, 3, -1, 1, -1] }
 ]
 const hz = midi => 440 * 2 ** ((midi - 69) / 12)
 const level = 0.74
-const cooldowns = { step: 0.12, click: 0.06, attack: 0.09, hit: 0.055, kill: 0.095, hurt: 0.12 }
+const cooldowns = { step: 0.12, click: 0.06, attack: 0.09, hit: 0.055, kill: 0.095, hurt: 0.12,
+  takeoff: 0.45, soar: 0.32, align: 0.22 }
 
 export function createSound() {
   let ctx, master, music, effects, noise, bowed, reed, brass
   let enabled = true, paused = false, attempted = false, sleepTimer
   let island = 0, danger = false, pulse = 0, next = 0, variation = 0
+  let air, harmony
   const last = Object.create(null)
 
   function gain(target, amount) {
@@ -160,11 +167,43 @@ export function createSound() {
     note(bus, time, f * 3.98, volume * 0.115, length * 0.24, 'sine', 0.002, pan)
   }
 
+  // One filtered loop for the slipstream. Audio-clock smoothing bridges frame drops.
+  function slipstream(now, flight, speed) {
+    if (flight <= 0.001) {
+      if (air) {
+        air.out.gain.setTargetAtTime(0, now, 0.055)
+        air.source.stop(now + 0.36)
+        air = null
+      }
+      return
+    }
+    if (!air) {
+      const source = ctx.createBufferSource()
+      const filter = ctx.createBiquadFilter()
+      const out = gain(master, 0)
+      source.buffer = noise
+      source.loop = true
+      filter.type = 'bandpass'
+      filter.Q.value = 0.6
+      source.connect(filter)
+      filter.connect(out)
+      source.start(now)
+      air = { source, filter, out, refresh: 0 }
+    }
+    if (now < air.refresh) return
+    air.refresh = now + 0.075
+    const drift = 1 + 0.09 * Math.sin(now * 1.8) + 0.05 * Math.sin(now * 4.7)
+    air.filter.frequency.setTargetAtTime((330 + 990 * speed * speed) * drift, now, 0.11)
+    air.out.gain.setTargetAtTime(flight * (0.058 + 0.097 * speed) * drift, now, 0.095)
+  }
+
   function beat(time, eighth) {
     const area = score[island]
     const bar = Math.floor(pulse / 8)
     const index = pulse % 8
-    const chord = chords[area.changes[bar % 8]]
+    // Keep the new melody in tune with the strings still ringing through a crossing.
+    if (index === 0) harmony = chords[area.changes[bar % 8]]
+    const chord = harmony
     const minor = island === 3
     const pan = bar % 2 ? -0.36 : 0.36
     if (index === 0) {
@@ -193,7 +232,18 @@ export function createSound() {
       if (part > 0 && (bar % 4 !== 3 || index < 4)) {
         if (bar >= 8 && part === 4) part = 2
         const pitch = chord[part] - (minor ? 12 : 0)
-        if (island === 2 || index % 2 === 1) {
+        if (island === 4) {
+          bell(music, time, pitch + (part < 3 ? 12 : 0), 0.044, 2.1, index % 2 ? -pan : pan)
+        } else if (island === 5) {
+          const f = hz(pitch + 12)
+          note(music, time, f * 0.99, 0.049, 2.36, 'sine', 0.21, pan, f, 0.43)
+          note(music, time, f * 2.004, 0.013, 1.45, 'sine', 0.13, -pan)
+        } else if (island === 6) {
+          note(music, time, hz(pitch), 0.046, 1.15, brass, 0.075, pan, 0, 0.12)
+        } else if (island === 7) {
+          const f = hz(pitch)
+          note(music, time, f * 0.982, 0.061, 2.12, reed, 0.17, -pan, f, 0.46)
+        } else if (island === 2 || index % 2 === 1) {
           bell(music, time, pitch + (island === 2 && part < 4 ? 12 : 0), 0.047, 1.92, pan)
         } else {
           const f = hz(pitch)
@@ -205,11 +255,12 @@ export function createSound() {
   }
 
   // Follow the audio clock. A slow render frame must never replay a backlog of notes.
-  function update(dt, zone, battle) {
+  function update(dt, zone, battle, flight = 0, speed = 0) {
     island = score[zone] ? zone : 0
     danger = Boolean(battle)
     if (!ctx || paused || !enabled || ctx.state !== 'running') return
     const now = ctx.currentTime
+    if (air || flight > 0.001) slipstream(now, flight, speed)
     if (next < now) next = now + 0.012
     if (next < now + 0.14) {
       const eighth = 30 / (danger ? 128 : score[island].bpm)
@@ -227,6 +278,20 @@ export function createSound() {
     const pan = variation++ % 2 ? -0.26 : 0.26
     const fx = effects
     switch (name) {
+      case 'takeoff':
+        wind(fx, t, 260, 2400, 0.26, 0.97, 0.19, -pan)
+        note(fx, t, 110, 0.127, 0.86, bowed, 0.065, 0, 220)
+        bell(fx, t + 0.18, 76, 0.074, 1.45, pan)
+        break
+      case 'soar':
+        wind(fx, t, 430, 3400, 0.18, 0.63, 0.14, pan)
+        wind(fx, t + 0.12, 2400, 530, 0.13, 0.6, 0.072, -pan)
+        break
+      case 'align':
+        bell(fx, t, 74, 0.083, 1.42, -pan)
+        bell(fx, t + 0.085, 81, 0.078, 1.24, pan)
+        bell(fx, t + 0.17, 86, 0.068, 1.7)
+        break
       case 'step':
         wind(fx, t, 1450 * shift, 360, 0.073, 0.13, 0.006, pan)
         note(fx, t, 138 * shift, 0.052, 0.154, 'sine', 0.005, pan, 66)

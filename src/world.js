@@ -61,7 +61,36 @@ export function world(scene,lightweight){
         vec3 beam=mix(mix(vec3(1.,.78,.45),vec3(1.,.425,.14),dusk),vec3(.16,.26,.5),night);
         col+=beam*(.36*pow(b,6.)+1.22*pow(b,44.)+4.0*pow(b,280.)+5.*smoothstep(.9992,.9994,b))*(1.-.85*night);
         col+=vec3(.63,.78,1.)*night*smoothstep(.9987,.9989,b);
-        if(d.y<.0) col=mix(col,mix(vec3(.17,.52,.73),vec3(.05,.064,.13),night),smoothstep(.0,.45,-d.y)*cloud(p));
+        if(d.y<.0){
+          vec2 below=(cameraPosition.xz+d.xz*(cameraPosition.y+55.)/max(.026,-d.y))*.021+vec2(skyTime*.03,0.);
+          float banks=cloud(below);
+          float slope=cloud(below+vec2(.09,-.12))-banks;
+          vec3 tint=mix(mix(vec3(.34,.64,.84),vec3(.52,.27,.3),dusk),vec3(.028,.057,.145),night);
+          vec3 silver=mix(mix(vec3(1.,1.,1.),vec3(1.,.63,.39),dusk),vec3(.15,.24,.37),night);
+          vec3 sea=mix(tint,silver,clamp(smoothstep(.24,.68,banks)+slope*1.7,0.,1.));
+          col=mix(col,sea,smoothstep(.0,.35,-d.y));
+        }
+        // A folded skyline with a separate sunlit snow line and a lower bank of mist.
+        if(abs(d.y)<.36){
+          vec2 horizon=normalize(d.xz);
+          float dip=cameraPosition.y*.0011;
+          for(int i=0;i<2;i++){
+            float layer=float(i);
+            vec2 foot=horizon*(8.0+layer*5.)+cameraPosition.xz*.016+layer*53.;
+            float ridge=abs(.5-cloud(foot*1.3))*1.2+.075*cloud(foot*6.);
+            float gh=d.y+dip*(1.+layer*.45)+layer*.072;
+            float cut=ridge-gh;
+            float edge=smoothstep(-.002,.003,cut);
+            float mist=smoothstep(-.09,.06,gh);
+            float fold=cloud(foot*3.+gh*vec2(1.1,2.6));
+            float snow=smoothstep(.12,.2,gh+.12*(fold-.45)-cut*.27);
+            vec3 rock=mix(vec3(.21,.43,.635),vec3(.62,.81,.93),fold+.21*layer);
+            rock=mix(rock,vec3(.95,1.,1.),snow);
+            rock=mix(rock,mix(vec3(.24,.155,.32),vec3(1.,.664,.49),snow*.6+fold*.38),dusk);
+            rock=mix(rock,mix(vec3(.022,.044,.095),vec3(.16,.24,.37),snow*.72+fold*.28),night);
+            col=mix(col,rock,edge*mist*(.67+.15*layer)*(1.-smoothstep(.305,.36,abs(d.y))));
+          }
+        }
         gl_FragColor=vec4(col,1.);
         #include <colorspace_fragment>
       }`
@@ -261,15 +290,15 @@ export function world(scene,lightweight){
   const leaf=new T.CircleGeometry(.5,5)
   for(let i=0;i<550;i++)put(leaf,(rand()-.5)*8.4,.043+rand()*.002,5+rand()*30,.06+rand()*.12,.035+rand()*.055,1,pick([0xef9623,0xeabe40,0xd47417]),-PI/2,0,rand()*TAU,basic,false)
   // Floating crags and distant shrines emerge above the cloud layer.
-  for(let j=0;j<46;j++){
-    let a=TAU*j/46,d=102+rand()*87,h=rand()*65-11,x=d*cos(a),z=d*sin(a),s=4+rand()*13
+  for(let j=0;j<23;j++){
+    let a=TAU*j/23,d=317+rand()*72,h=rand()*54-17,x=d*cos(a),z=d*sin(a),s=4+rand()*13
     if(h<20&&Math.abs(x)<20&&z>0)continue
     if(h<20&&Math.abs(z)<20)continue
     for(let k=0;k<7;k++)put(stone,x+cos(k)*s*.47,h-s*.7-rand()*s,z+sin(k)*s*.47,.56*s,s*(.76+rand()*.6),.54*s,0x645875,.17,k,.08,basic,false)
     put(stone,x,h-s*.36,z,s*1.16,s*.4,s*1.18,0x598453,.04,a,.05,basic,false)
-    if(j%3===0){
-      put(rod,x,h+s*.54,z,s*.26,s*1.35,s*.26,0xf0d6c1,0,a,0,basic,false)
-      put(cone,x,h+s*1.64,z,s*.32,s*.95,s*.32,0x294c87,0,a,0,basic,false)
+    for(let v=0;v<6;v++){
+      const height=(.28+rand()*.46)*s
+      put(cone,x+.62*s*sin(v),h+height*.38,z+.53*s*cos(v),s*.17,height,s*.17,0x326159,0,a,0,basic,false)
     }
   }
   for(const {geo,mat,shadow,list} of batches.values()){
@@ -331,7 +360,7 @@ export function world(scene,lightweight){
   const direction=new T.Vector3()
   const dayTime={dawn:.175,dusk:.448,night:.7}
   const anchor=new T.Vector3()
-  return {obs,light,get night(){return skyU.skyPhase.value.y},update(t,player,camera,period='auto'){
+  return {obs,light,get night(){return skyU.skyPhase.value.y},update(t,player,camera,period='auto',ground=0){
     sky.position.copy(camera.position);sky.material.uniforms.skyTime.value=t
     const x=Math.round(player.x/5)*5,z=Math.round(player.z/5)*5
     const phase=dayTime[period]??((t/660+.172)%1)
@@ -347,14 +376,17 @@ export function world(scene,lightweight){
     skyU.sunDir.value.copy(direction)
     skyU.skyPhase.value.set(dusk,night)
     direction.y=Math.max(.38,direction.y)
-    light.position.copy(direction.normalize().multiplyScalar(83)).add(anchor.set(x,0,z))
-    light.target.position.set(x,0,z)
+    scene.fog.density=.0082-.0037*smooth(player.y,4,42)
+    const y=Math.round(player.y/5)*5
+    light.position.copy(direction.normalize().multiplyScalar(83)).add(anchor.set(x,y,z))
+    light.target.position.set(x,y,z)
     meadowMaterial.color.setRGB(1-.73*night-.2*dusk,1-.77*night-.44*dusk,1-.55*night-.3*dusk)
     lampsGroup.visible=lampsOn>.01
     glimmer.opacity=lampsOn*(.85+.043*sin(6*t)+.03*cos(11*t))
     pool.opacity=lampsOn*.59
-    shadow.position.set(player.x,.087,player.z)
-    shadowMaterial.opacity=1/(1+player.y*1.7)
+    shadow.visible=ground!==null&&player.y-ground<8
+    shadow.position.set(player.x,ground+.087,player.z)
+    shadowMaterial.opacity=1/(1+Math.abs(player.y-ground)*1.7)
     specs.forEach(([a,b,c,f],i)=>{
       dummy.position.set((a+t*f*1.28)%47-23.5,13-(b+t*.82*f)%13,c-19+sin(t+a)*1.4)
       dummy.rotation.set(t*f,b+t*1.2,t+a)
