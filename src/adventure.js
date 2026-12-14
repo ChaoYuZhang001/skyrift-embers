@@ -475,9 +475,9 @@ export function createAdventure(scene, callbacks = {}, save) {
   function damagePlayer(p, dmg) {
     if (invulnerable > 0 || dodgeTime > 0) {
       if (dodgeTime > 0 && invulnerable <= 0) {
-        state.skillCooldown = Math.max(0, state.skillCooldown-1.5)
+        state.skillCooldown = Math.max(0, state.skillCooldown-(state.resonant?3:1.5))
         fx.burst(p, 1, 1.28, frost)
-        toast('完美闪避 · 冷却缩短 1.5 秒')
+        toast(state.resonant?'回风 · 冷却缩短 3 秒':'完美闪避 · 冷却缩短 1.5 秒')
         invulnerable = .35
       }
       return
@@ -578,6 +578,7 @@ export function createAdventure(scene, callbacks = {}, save) {
     } else if (queue && !state.attack && !state.skill) {
       queue = 0
       combo = comboTime ? (combo+1)%3 : 0
+      state.combo = combo
       comboTime = 1.14
       attackDuration = combo===2 ? .57 : .39
       state.attack = .001

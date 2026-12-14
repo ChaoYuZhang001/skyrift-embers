@@ -325,6 +325,17 @@ export function createSound() {
     const pan = variation++ % 2 ? -0.26 : 0.26
     const fx = effects
     switch (name) {
+      case 'note0':
+      case 'note1':
+      case 'note2': {
+        const i=Number(name[4]),pitch=[62,66,69][i]
+        bell(fx,t,pitch,.17,1.55,(i-1)*.39)
+        bell(fx,t+.023,pitch+12,.036,1.89,(i-1)*.39)
+        music.gain.cancelScheduledValues(t)
+        music.gain.setTargetAtTime(.18,t,.027)
+        music.gain.setTargetAtTime(.82,t+.77,.31)
+        break
+      }
       case 'seal':
         toll(fx, t, 62, 0.117)
         bell(fx, t + 0.17, 81, 0.066, 1.87, pan)

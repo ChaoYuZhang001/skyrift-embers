@@ -45,7 +45,11 @@ performance.mark('context-ready')
   <button data-action="interact" id="action" hidden><i data-i="interact"></i><span></span></button>
 </main>
 <div id="toast" role="status"></div>
-<div id="story" hidden><button id="skip" data-i="skip" title="跳过">跳过</button><button id="dialogue"><b></b><span></span><i data-i="next"></i></button></div>
+<div id="story" hidden>
+ <div id="melody" hidden>
+   <div id="melodyStatus"></div><div id="melodyScore"></div>
+   <div id="tunes"><button data-note="0" data-i="tune" title="春 · 1">春</button><button data-note="1" data-i="tune" title="夏 · 2">夏</button><button data-note="2" data-i="tune" title="秋 · 3">秋</button><button id="reprise" title="重听" data-i="again"></button></div>
+ </div><button id="skip" data-i="skip" title="跳过">跳过</button><button id="dialogue"><b></b><span></span><i data-i="next"></i></button></div>
 <div id="overlay" hidden>
   <div id="modal" role="dialog" aria-modal="true" aria-labelledby="heading">
     <header><i id="badge"></i><h1 id="heading"></h1><button id="close" data-i="close" title="返回"></button></header>
@@ -62,7 +66,7 @@ performance.mark('context-ready')
       <div class="choices"><button data-i="sun">日轮</button><button data-i="moon">月轮</button><button data-i="star">星轮</button></div>
     </article>
     <article id="talents" hidden><div id="stat"></div><div id="traits"></div></article>
-    <article id="journal" hidden><h2></h2><p></p><ol></ol><div id="numbers"></div><div id="hallEvent"><div><b>烬光圣堂</b><small id="hallStatus"></small></div><button id="hallTrack" data-i="trace">追踪</button></div><div id="skyEvent"><div><b>云上星图</b><small id="skyStatus"></small></div><button id="skyTrack" data-i="flight">启程</button></div><div id="nightEvent"><div><b>归航灯</b><small id="nightStatus"></small></div><button id="nightTrack" data-i="trace">追踪</button></div></article>
+    <article id="journal" hidden><h2></h2><p></p><ol></ol><div id="numbers"></div><div id="hallEvent"><div><b>烬光圣堂</b><small id="hallStatus"></small></div><button id="hallTrack" data-i="trace">追踪</button></div><div id="appleEvent"><div><b>苹果与风铃</b><small id="appleStatus"></small></div><button id="appleTrack" data-i="trace">追踪</button></div><div id="skyEvent"><div><b>云上星图</b><small id="skyStatus"></small></div><button id="skyTrack" data-i="flight">启程</button></div><div id="nightEvent"><div><b>归航灯</b><small id="nightStatus"></small></div><button id="nightTrack" data-i="trace">追踪</button></div></article>
     <article id="party" hidden></article>
     <article id="settings" hidden>
       <label>画面品质<select id="quality"><option value="auto">自适应</option><option value="high">精细</option><option value="speed">流畅</option></select></label>

@@ -27,7 +27,7 @@ export function pack(d){
    view.setFloat32(5,d.z+(z-d.z)*.00001)
  }
  view.setFloat32(9,angle(d.yaw));view.setFloat32(13,angle(d.face))
- bytes[17]=a.level;bytes[18]=a.chapter|((d.vault||0)<<3);bytes[19]=a.shards
+ bytes[17]=a.level;bytes[18]=a.chapter|((d.vault||0)<<3);bytes[19]=a.shards|((d.chimes||0)<<6)
  // Spare bits preserve the original 37-byte transfer format. Altitude uses two-metre steps.
  bytes[20]=a.wave|((d.lit||0)<<2)|((d.stars||0)<<4)
  bytes[21]=(a.area+1)|(Math.ceil((d.air||0)/2)<<2)
@@ -45,9 +45,10 @@ export function unpack(text){
    if(bytes[0]!==1||v.getUint16(35)!==checksum(bytes))return null
    const d={v:1,x:v.getFloat32(1),z:v.getFloat32(5),yaw:v.getFloat32(9),face:v.getFloat32(13),lit:(bytes[20]>>2)&3,
      stars:bytes[20]>>4,air:(bytes[21]>>2)*2,
-     vault:bytes[18]>>3,a:{level:bytes[17],chapter:bytes[18]&7,shards:bytes[19],wave:bytes[20]&3,area:(bytes[21]&3)-1,
+     vault:bytes[18]>>3,a:{level:bytes[17],chapter:bytes[18]&7,shards:bytes[19]&63,wave:bytes[20]&3,area:(bytes[21]&3)-1,
       hp:v.getUint16(22),xp:v.getUint16(24),raceBest:v.getUint16(26),runs:v.getUint32(28),
       upgrades:Object.fromEntries(spec.map((name,i)=>[name,bytes[32+i]]))}}
+   if(bytes[19]>>6)d.chimes=bytes[19]>>6
    return valid(d)&&pack(d)===text?d:null
  }catch{return null}
 }

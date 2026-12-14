@@ -1,5 +1,10 @@
 import * as T from 'three'
 import {createElement,Map as MapIcon,Users,BookOpen,Volume2,VolumeX,Settings,Wind,Sparkles,Feather,ChevronsUp,WandSparkles,SkipForward,ChevronDown,X,Maximize,Home,ArrowLeftRight,Copy,Download,Orbit,Plus,MessageCircle,Compass,ChevronsDown,PlaneLanding,Sun,Moon,Star} from 'lucide'
+import {BellRing,RotateCcw} from 'lucide'
+import {createCitizens} from './citizens.js'
+import {createMarket} from './market.js'
+import {createChimes,arch,vendor,posts} from './chimes.js'
+import {createPad} from './pad.js'
 import {createNarration} from './narration.js'
 import {createOptics} from './optics.js'
 import {createTrial,entrance,drawHallMap} from './trial.js'
@@ -21,7 +26,7 @@ import {createLanterns} from './lanterns.js'
 performance.mark('game-start')
 
 const $=id=>document.getElementById(id)
-const icons={flight:Feather,north:ChevronDown,sun:Sun,moon:Moon,star:Star,orrery:Orbit,atlas:MapIcon,talents:Orbit,party:Users,journal:BookOpen,audio:Volume2,menu:Settings,settings:Settings,
+const icons={tune:BellRing,again:RotateCcw,flight:Feather,north:ChevronDown,sun:Sun,moon:Moon,star:Star,orrery:Orbit,atlas:MapIcon,talents:Orbit,party:Users,journal:BookOpen,audio:Volume2,menu:Settings,settings:Settings,
   skill:Sparkles,attack:WandSparkles,jump:ChevronsUp,dodge:Wind,interact:MessageCircle,skip:SkipForward,next:ChevronDown,
   close:X,screen:Maximize,back:Home,transfer:ArrowLeftRight,copy:Copy,restore:Download,trace:Compass}
 function showText(el,s){if(el.textContent!==s)el.textContent=s}
@@ -86,7 +91,66 @@ const city=createCity(scene),hero=createHero(),player=hero.root
 performance.mark('city-ready')
 scene.add(player)
 const walls=city.obstacles.concat(terrain.obs,[{x:3,z:8,r:.75},{x:-13,z:12,r:.75}])
-const plan=planner(walls)
+walls.push(...posts)
+let plan=planner(walls)
+let market,citizens,chimeScene
+let chimes=data?.chimes??0,trackingApples=chimes===1||chimes===2
+const appleObjective=()=>chimes===1?arch:vendor
+function populate(){
+ if(market)return
+ market=createMarket(scene)
+ walls.push(...market.obstacles)
+ plan=planner(walls)
+ citizens=createCitizens(scene)
+ performance.mark('market-ready')
+}
+function music(){
+ return chimeScene??=createChimes(scene,play,()=>{
+   chimes=2
+   next(true)
+   play('align')
+   toast('风铃的回声 · 返回洛莎的摊位')
+ })
+}
+function talk(){
+ trackingHall=false
+ if(lanterns.tracking)lanterns.toggle()
+ trackingApples=true
+ const first=chimes===0,done=chimes===2
+ if(done){chimes=3;trackingApples=false;s.resonant=true;game.gain(86)}
+ if(first)chimes=1
+ const lines=first?
+   ['尝一个吧。以前苹果花开的时候，桥上的风铃一响，阿岚就知道该来接我了。','他走后，风铃再没响过。你去东桥时，能不能替我把那首小曲儿捡回来？']:
+   done?['听见了。最后一声故意慢了半拍……是阿岚的老毛病。','这枚铃铛送给你。要是赶路时听见了，记得有人在等你回家。']:
+   ['去东桥，听那三枚风铃唱完，再照着它们的声音敲一遍。']
+ story({title:'果商 · 洛莎',lines,x:vendor.x,z:vendor.z,merchant:true})
+ if(done)toast('获得回风 · 完美闪避使星潮冷却缩短 3 秒')
+ save()
+}
+function appleGuide(){
+ if(s.raceTime||s.enemy||chimes===3||indoors||fly.flying||fly.height||cut)return
+ s.markers.push(vendor)
+ if(chimes===1)s.markers.push(arch)
+ if(trackingApples){
+   s.questTitle='苹果与风铃'
+   s.objective=['去果摊找洛莎','复奏东桥的风铃','告诉洛莎你听见的曲子'][chimes]
+   s.target=appleObjective()
+ }
+ if(gap(p,vendor)<3.92)s.interact='与洛莎交谈'
+ if(chimes===1&&gap(p,arch)<3.35)s.interact='聆听风铃'
+}
+function beginSong(){
+ trackingApples=true;trackingHall=false
+ if(lanterns.tracking)lanterns.toggle()
+ clearKeys();route=[];lock=false;autoYaw=null;speed=fall=dodge=0;p.y=0
+ cut={song:true,title:'苹果与风铃',start:elapsed,index:0}
+ $('ui').hidden=$('dialogue').hidden=true
+ $('story').hidden=false;$('skip').lastChild.textContent='离开'
+ music().open()
+}
+function playNote(i){
+ if(cut?.song)i<3?chimeScene.press(i):chimeScene.replay()
+}
 let route=[],lock=false
 const p=player.position
 p.set(data?.x??0,0,data?.z??22)
@@ -95,6 +159,8 @@ let yaw=data?.yaw??0,pitch=.314,zoom=5.82,shake=0,fall=0,dodge=0,rollAngle=0
 let elapsed=0,panel='',cut=null,loaded=false,freezeSave=false,lastStep=0,autoYaw=null
 const keys=new Set(),pulses=new Set(),held=new Set(),stick={x:0,y:0,id:null}
 let drag=null,speed=0,travel=0,anim={}
+let cameraCombat=0,impact=0,hitPause=0,input
+const pad=createPad({menu,trace,next,depart,note:playNote,action:id=>pulses.add(id),unlock:()=>sound.unlock()})
 let cinema,landscape,hall
 let indoors=false,trackingHall=false
 const fly=createFlight(p,player,walls,play,toast,save,data)
@@ -104,19 +170,23 @@ const dial=createOrrery($('orrery'),play,(o,memory)=>{
  story({title:o.name+' · 星盘',lines:[memory,...(fly.stars===7?['星图已合。风里，传来一双金翼舒展的声音。']:[])],x:o.x,z:o.z,alt:o.y})
  if(fly.stars===7)toast('获得鎏金羽翼 · 飞行更快，冲刺冷却缩短')
 })
-function snapshot(){return {v:1,x:p.x,z:p.z,yaw,face:player.rotation.y,a:game.serialize(),vault:((hall?.flags??data?.vault??0)&23)|(indoors?8:0),lit:lanterns.lit,stars:fly.stars,air:fly.flying?max(1,p.y):0}}
+function snapshot(){return {v:1,x:p.x,z:p.z,yaw,face:player.rotation.y,a:game.serialize(),chimes,vault:((hall?.flags??data?.vault??0)&23)|(indoors?8:0),lit:lanterns.lit,stars:fly.stars,air:fly.flying?max(1,p.y):0}}
 function save(){
  if(loaded&&!freezeSave&&!set(snapshot()))toast('浏览器未能保存，请使用进度码')
 }
 function respawn(){
  if(indoors)leaveHall()
- trackingHall=false
+ trackingApples=trackingHall=false
  route=[];lock=false
  fly.reset();p.set(0,0,22);yaw=0;autoYaw=null;player.rotation.y=0;fall=dodge=speed=0;pitch=.314
 }
 function play(name){
  if(name==='hurt')shake=.22
- if(name==='hit')shake=.08
+ if(name==='hit'||name==='kill'){
+   impact=name==='kill'?1:.58
+   shake=.08;hitPause=name==='kill'?.048:.031
+ }
+ if(name==='dodge')impact=.26
  if(name==='skill')shake=.13
  sound.play(name)
 }
@@ -136,6 +206,7 @@ function story(info){
    deferred=$('toast').textContent
    $('toast').classList.remove('shown')
  }
+ hitPause=impact=0
  if(!info.temple)cinema??=createCinema(scene)
  clearKeys();autoYaw=null;speed=0;fall=dodge=0;p.y=fly.height
  cut={...info,start:elapsed,focus:elapsed,index:0}
@@ -146,9 +217,15 @@ function story(info){
 }
 function next(skip=false){
  if(!cut)return
+ if(cut.song){
+   if(!skip)return
+   player.visible=true
+   chimeScene.close()
+   $('dialogue').hidden=false;$('skip').lastChild.textContent='跳过'
+ }
  narration.stop()
  if(skip||++cut.index>=cut.lines.length){
-   if(!cut.temple)cinema.end()
+   if(!cut.temple&&!cut.song)cinema.end()
    camera.fov=camera.aspect<1?70:63
    camera.updateProjectionMatrix()
    cut=null;$('story').hidden=true;$('ui').hidden=false;save()
@@ -166,14 +243,15 @@ const party=createParty(scene,$('party'),toast)
 const gatePresence=new T.Group()
 gatePresence.position.set(0,0,-44.9)
 s.blessed=!!(data?.vault&16)
+s.resonant=chimes===3
 function prepareHall(){
  hall??=createTrial(game,{toast,save,story,play,leave:leaveHall},data?.vault??0)
 }
 function changeRoom(enter,restore=false){
- indoors=enter;trackingHall=false
+ indoors=enter;trackingHall=trackingApples=false
  clearKeys();route=[];lock=false;autoYaw=null
  fly.reset()
- fall=dodge=shake=speed=0
+ fall=dodge=shake=speed=hitPause=impact=cameraCombat=0
  game.clearCombat()
  if(!restore){
    p.set(0,0,enter?24:-42.4)
@@ -235,6 +313,9 @@ function menu(id=''){
    $('hallStatus').textContent=flags&16?'日冕祝福 · 伤害提升 10%':'王宫北门 · 封印 '+(flags&7)+' / 3'
    $('hallTrack').hidden=!!s.enemy||!!s.raceTime||fly.flying||!!fly.height
    $('hallTrack').lastChild.textContent=indoors?'离开圣堂':trackingHall?'取消追踪':'追踪'
+   $('appleStatus').textContent=['晨曦城 · 洛莎的果摊','东桥 · 复奏风铃','与洛莎交谈','回风 · 完美闪避冷却缩短 3 秒'][chimes]
+   $('appleTrack').hidden=chimes===3||indoors||!!s.enemy||!!s.raceTime||fly.flying||!!fly.height
+   $('appleTrack').lastChild.textContent=trackingApples?'取消追踪':'追踪'
    $('skyStatus').textContent=fly.stars===7?'鎏金羽翼 · 已获得':'星盘　'+fly.count+' / 3　·　'+fly.next().name
    $('skyTrack').hidden=indoors||fly.stars===7||!!s.enemy||!!s.raceTime
    $('nightStatus').textContent=lanterns.lit===3?'三灯重明 · 已获得引路星':('晨曦城 · '+(lanterns.available?'星夜':'入夜后可追踪')+'　'+lanterns.lit+' / 3')
@@ -267,7 +348,16 @@ $('large').onclick=e=>{
  const target=selectDestination($('large'),e)
  if(target){menu();depart(target)}
 }
+function trackApples(on){
+ populate()
+ if(lanterns.tracking)lanterns.toggle()
+ trackingHall=false;trackingApples=on
+ route=[];autoYaw=null
+ if(on){s.target=appleObjective();trace()}
+}
+$('appleTrack').onclick=()=>{menu();trackApples(!trackingApples)}
 $('hallTrack').onclick=()=>{
+ trackingApples=false
  menu()
  if(indoors){leaveHall();return}
  trackingHall=!trackingHall
@@ -280,7 +370,7 @@ $('hallTrack').onclick=()=>{
 }
 $('skyTrack').onclick=()=>{menu();depart(fly.next())}
 $('nightTrack').onclick=()=>{
- trackingHall=false;route=[];autoYaw=null;lanterns.toggle();menu()
+ trackingApples=trackingHall=false;route=[];autoYaw=null;lanterns.toggle();menu()
  if(lanterns.tracking)requestAnimationFrame(()=>{if(lanterns.tracking&&s.target?.type==='lamp')trace()})
 }
 $('overlay').onclick=e=>{if(e.target===$('overlay'))menu()}
@@ -338,11 +428,16 @@ $('acceptSave').onclick=()=>{
 }
 $('declineSave').onclick=()=>menu()
 function readLink(){
+ if(location.hash==='#market'){
+   history.replaceState(null,'',location.pathname+location.search)
+   if(!cut&&!panel&&!indoors&&!s.enemy&&!s.raceTime&&!fly.flying&&!fly.height&&chimes<3)trackApples(true)
+   return
+ }
  if(location.hash==='#palace'){
    history.replaceState(null,'',location.pathname+location.search)
    if(!cut&&!panel&&!indoors&&!s.enemy&&!s.raceTime&&!fly.flying&&!fly.height){
      if(lanterns.tracking)lanterns.toggle()
-     route=[];trackingHall=true;s.target=entrance
+     route=[];trackingApples=false;trackingHall=true;s.target=entrance
      trace()
    }
    return
@@ -357,7 +452,7 @@ function readLink(){
 addEventListener('hashchange',readLink)
 function depart(target){
  if(indoors)return
- trackingHall=false
+ trackingApples=trackingHall=false
  if(s.enemy||s.raceTime){toast('挑战中无法起飞');return}
  route=[];lock=false;autoYaw=null;fall=dodge=speed=0
  if(lanterns.tracking)lanterns.toggle()
@@ -388,11 +483,16 @@ $('trace').onclick=trace
 const hot={KeyM:'atlas',KeyC:'talents',KeyP:'party',KeyJ:'journal',Escape:'settings'}
 const act={KeyV:'flight',KeyF:'interact',KeyE:'interact',KeyQ:'skill',KeyK:'attack',Space:'jump',ShiftLeft:'dodge',ShiftRight:'dodge'}
 addEventListener('keydown',e=>{
- if(e.code==='Escape'){if(cut)next(true);else menu(panel?'':'settings');return}
+ if(e.code==='Escape'){if(!e.repeat){if(cut)next(true);else menu(panel?'':'settings')}return}
  if(e.ctrlKey||e.metaKey||e.altKey||/INPUT|TEXTAREA|SELECT/.test(e.target.tagName))return
  sound.unlock()
  if(e.code==='Space'||e.code.startsWith('Arrow'))e.preventDefault()
  if(e.repeat)return
+ if(cut?.song){
+   if(/^Digit[123]$/.test(e.code))playNote(Number(e.code.at(-1))-1)
+   if(e.code==='KeyR')playNote(3)
+   return
+ }
  if(cut){if(['Enter','KeyF','Space','KeyE'].includes(e.code))next();return}
  if(panel==='orrery'&&/^Digit[123]$/.test(e.code)){dial.rotate(Number(e.code.at(-1))-1);return}
  if(hot[e.code])return menu(hot[e.code])
@@ -471,8 +571,8 @@ function walk(dx,dz){
 }
 function down(k){return keys.has(k)?1:0}
 function simulate(dt){
- let x=down('KeyD')-down('KeyA')+stick.x,y=down('KeyS')-down('KeyW')+stick.y
- const steering=down('ArrowLeft')-down('ArrowRight')
+ let x=down('KeyD')-down('KeyA')+stick.x+input.x,y=down('KeyS')-down('KeyW')+stick.y+input.y
+ const steering=down('ArrowLeft')-down('ArrowRight')-1.23*input.rx*options.sensitivity
  if(steering){autoYaw=null;lock=false}
  if(!s.enemy)lock=false
  let aimYaw=null
@@ -485,7 +585,7 @@ function simulate(dt){
    yaw=turn(yaw,autoYaw,1-Math.exp(-dt*12))
    if(Math.abs(sin(yaw-autoYaw))<.001)autoYaw=null
  }
- pitch=clamp(pitch+(down('ArrowDown')-down('ArrowUp'))*dt,.12,1.3)
+ pitch=clamp(pitch+(down('ArrowDown')-down('ArrowUp')+1.81*input.ry*options.sensitivity)*dt,.12,1.3)
  let desired=min(1,hypot(x,y))
  if(desired>.1||pulses.size||s.enemy||steering||drag){
    if(route.length)autoYaw=null
@@ -499,7 +599,7 @@ function simulate(dt){
      const a=atan2(p.x-fly.goal.x,p.z-fly.goal.z)
      yaw=turn(yaw,a,1-Math.exp(-dt*3.4))
    }
-   const rise=Number(held.has('jump')||!!down('Space')),dive=Number(held.has('skill')||!!down('KeyQ'))
+   const rise=Number(input.rise||held.has('jump')||!!down('Space')),dive=Number(input.dive||held.has('skill')||!!down('KeyQ'))
    fly.move(dt,{x,y,yaw,rise,dive,dash:pulses.has('dodge'),manual})
    pulses.clear()
    game.update(dt,elapsed,player,{})
@@ -517,15 +617,18 @@ function simulate(dt){
    }
  }else if(desired>.1)travel=(aimYaw??yaw)+atan2(-x,-y)
  speed+=(desired-speed)*(1-Math.exp(-dt*18))
- let actions={attack:!!(held.has('attack')||down('KeyK')||pulses.has('attack')),skill:pulses.has('skill'),dodge:false,interact:pulses.has('interact')}
+ let actions={attack:!!(input.attack||held.has('attack')||down('KeyK')||pulses.has('attack')),skill:pulses.has('skill'),dodge:false,interact:pulses.has('interact')}
  if(pulses.has('dodge')&&!dodge&&!fall){
    dodge=.001;rollAngle=desired>.1?travel:player.rotation.y;actions.dodge=true
  }
  if(pulses.has('jump')&&!fall&&!dodge){fall=.001;play('jump')}
  pulses.clear()
  if(dodge){
-   walk(-sin(rollAngle)*dt*10,-cos(rollAngle)*dt*10)
-   dodge+=dt/.47;if(dodge>=1)dodge=0
+   const end=min(1,dodge+dt/.47)
+   const delta=4.7*((end-dodge)+.18*(sin(PI*end)-sin(PI*dodge)))
+   walk(-sin(rollAngle)*delta,-cos(rollAngle)*delta)
+   player.rotation.y=turn(player.rotation.y,rollAngle,1-Math.exp(-dt*28))
+   dodge=end<1?end:0
  }else{
    let distance=speed*dt*(s.attack||s.skill?4.6:8.2)
    if(speed>.01){
@@ -539,8 +642,12 @@ function simulate(dt){
  if(indoors){
    hall.update(dt,elapsed,player,actions)
    s.blessed=!!(hall.flags&16)
-   anim={speed,attack:s.attack,skill:s.skill,hurt:s.hurt,jump:fall,dodge}
+   anim={speed,attack:s.attack,combo:s.combo,skill:s.skill,hurt:s.hurt,jump:fall,dodge}
    return
+ }
+ if(actions.interact&&!fly.height&&!s.enemy&&!s.raceTime&&chimes<3){
+   if(gap(p,vendor)<3.92){talk();return}
+   if(chimes===1&&gap(p,arch)<3.35){beginSong();return}
  }
  if(actions.interact&&gap(p,entrance)<3.5&&!s.enemy&&!s.raceTime){
    changeRoom(true)
@@ -558,18 +665,22 @@ function simulate(dt){
    actions.interact=false;route=[];autoYaw=null;save()
  }
  game.update(dt,elapsed,player,actions)
- anim={speed,attack:s.attack,skill:s.skill,hurt:s.hurt,jump:fall,dodge,...fly.animate(dt)}
+ anim={speed,attack:s.attack,combo:s.combo,skill:s.skill,hurt:s.hurt,jump:fall,dodge,...fly.animate(dt)}
 }
 const pivot=new T.Vector3(),pos=new T.Vector3(),look=new T.Vector3(),aim=new T.Vector3()
 function cameraFrame(dt){
  shake*=Math.exp(-dt*9)
  if(cut){
-   if(cut.temple)hall.camera(cut,elapsed,camera,pos,look)
+   if(cut.song)chimeScene.camera(elapsed,camera,pos,look)
+   else if(cut.temple)hall.camera(cut,elapsed,camera,pos,look)
    else cinema.frame(cut,elapsed,player,camera,pos,look)
  }else{
-   const g=fly.glide,lift=s.enemy?.19:0,ang=min(1.39,pitch+lift+g*(fly.descending?.42:.17))
+   cameraCombat+=((s.enemy?1:0)-cameraCombat)*(1-Math.exp(-dt*7))
+   impact*=Math.exp(-dt*10)
+   const g=fly.glide,lift=cameraCombat*.19,ang=min(1.39,pitch+lift+g*(fly.descending?.42:.17))
    pivot.set(p.x,1.13+p.y-(fly.flying?0:(p.y-fly.height)*.48),p.z)
-   let length=zoom*(s.enemy?1.33:1)*(camera.aspect>1.92?1.09:1)
+   let length=zoom*(1+.33*cameraCombat)*(camera.aspect>1.92?1.09:1)
+   length+=.24*speed+.3*sin(PI*dodge)-.39*impact
    length+=g*(max(camera.aspect<.8?10.4:7.9,zoom+1.8)-length)+fly.boost*.7
    if(indoors){
      const dx=sin(yaw)*cos(ang),dz=cos(yaw)*cos(ang)
@@ -584,7 +695,7 @@ function cameraFrame(dt){
      if(Math.abs(side)<o.r+.2)length=min(length,max(1.52,(d-Math.sqrt((o.r+.2)**2-side**2)-.25)/cos(ang)))
    }
    pos.set(p.x+length*sin(yaw)*cos(ang),pivot.y+length*sin(ang),p.z+length*cos(yaw)*cos(ang))
-   let targetPitch=ang-(s.enemy?.14:.277)+g*.087+min(.4,max(0,1.24/length-.225))
+   let targetPitch=ang-.277+.137*cameraCombat+g*.087+min(.4,max(0,1.24/length-.225))
    look.set(pos.x-sin(yaw)*cos(targetPitch)*10,pos.y-sin(targetPitch)*10,pos.z-cos(yaw)*cos(targetPitch)*10)
  }
  camera.position.copy(pos)
@@ -594,7 +705,8 @@ function cameraFrame(dt){
 function skyGuide(){
  s.stars=fly.stars
  if(!fly.flying&&!fly.height){
-   if(s.enemy||s.raceTime){trackingHall=false;return}
+   if(s.enemy||s.raceTime){trackingApples=trackingHall=false;return}
+   appleGuide()
    if(!cut&&gap(p,entrance)<12)prepareHall()
    if(trackingHall){s.target=entrance;s.questTitle='烬光圣堂';s.objective='前往王宫北门'}
    if(gap(p,entrance)<3.5)s.interact='进入烬光圣堂'
@@ -665,16 +777,26 @@ let last=performance.now(),lastHud=0,lastSave=0,frameTime=0,frames=0
 function frame(now){
  let delta=max(0,(now-last)/1000),dt=min(.1,delta)
  last=now
+ input=pad.poll(cut?.song?'song':cut?'story':panel,indoors,now)
+ if(!panel&&hitPause>0&&!cut){
+   const heldTime=min(dt,hitPause);dt-=heldTime;hitPause-=heldTime
+ }
  if(!panel){
    elapsed+=dt
    if(cut&&options.autoStory&&elapsed>=cut.until&&(!narration.active||elapsed>=cut.until+6))next()
    if(!cut)simulate(dt)
    else if(!indoors)game.act(cut,elapsed,dt,player)
    hero.update(elapsed,dt,cut?{}:anim)
-   player.visible=!cut?.temple
+   if(!cut||cut.temple||cut.song)player.visible=!cut
    cameraFrame(dt)
    if(indoors)hall.animate(dt,elapsed,cut,camera,p)
    else{
+     if(loaded){
+       populate()
+       market.update(elapsed,terrain.night)
+       citizens.update(elapsed,dt,terrain.night,p,!!cut)
+       if(gap(p,arch)<36||chimeScene)music().update(elapsed,p)
+     }
      city.update(elapsed,dt,terrain.night)
      terrain.update(elapsed,p,camera,options.period,platform(p.x,p.z))
      if(loaded||p.y>0)landscape??=highlands(scene,islands)

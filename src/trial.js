@@ -151,8 +151,8 @@ export function createTrial(game,hooks,checkpoint){
  }
  function hurt(p,damage){
    if(immune>0){
-     if(s.skillCooldown>0)s.skillCooldown=max(0,s.skillCooldown-1.5)
-     play('align');toast('完美闪避 · 星潮回复加快')
+     if(s.skillCooldown>0)s.skillCooldown=max(0,s.skillCooldown-(s.resonant?3:1.5))
+     play('align');toast(s.resonant?'回风 · 冷却缩短 3 秒':'完美闪避 · 星潮回复加快')
      return
    }
    s.hurt=.001;s.hp=max(0,s.hp-damage)
@@ -236,6 +236,7 @@ export function createTrial(game,hooks,checkpoint){
      play('skill');strike(player,true)
    }else if(hit){
      s.attack=.001;combo=chain?(combo+1)%3:1;chain=.86
+     s.combo=(combo+2)%3
      play('attack');strike(player,false)
    }
    if(stage<3&&dist(p,seals[stage])<2.8&&[hit,p.y>.9,magic][stage]){

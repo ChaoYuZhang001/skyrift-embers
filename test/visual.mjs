@@ -17,6 +17,7 @@ try{
   await page.waitForFunction(()=>performance.getEntriesByName('world-interactive').length,{},{timeout:18000})
   console.log(name,await page.evaluate(()=>performance.getEntriesByType('mark').map(m=>[m.name,Math.round(m.startTime)])))
   const shot=async n=>page.screenshot({path:out+'/'+n+'.png'})
+  await page.waitForFunction(()=>performance.getEntriesByName('market-ready').length>0)
   await shot(name)
   const probe=()=>page.evaluate(()=>new Promise(resolve=>{
     requestAnimationFrame(()=>{

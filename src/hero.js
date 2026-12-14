@@ -947,6 +947,8 @@ export function createHero() {
     const step = sin(pace)*stride
     const cast = pow(max(0,sin(skill*PI)),.78)
     const hit = sin(attack*PI)
+    const backhand=state.combo===1?hit:0,finish=state.combo===2?hit:0
+    const twist=state.combo===1?-1:1
     const lunge = hit*Math.tanh(11*(attack-.33))
     const thrust = max(0,lunge)
     const breath = sin(t*2.14+.22*sin(t*.83))
@@ -958,12 +960,12 @@ export function createHero() {
     hips.position.x = .012*step+sway
     hips.position.y += flight*.043*sin(t*2.65-.6)
     const tilt=flight*(.36+.239*gait+.026*sin(t*1.76))
-    hips.rotation.set(-tilt,-.12*step+sway,-.36*bank,'ZXY')
+    hips.rotation.set(-tilt-.14*finish,-.12*step+sway+.41*finish-.23*backhand,-.36*bank+.23*dodge,'ZXY')
     chest.rotation.set(-.015-.018*breath-.23*stride-.49*dodge-.12*air+.23*hurt-.15*thrust+.068*cast,
-      step*.32+.49*lunge+.025*sin(t*1.86)+turn*.13,
+      step*.32+(.49+.4*finish)*lunge*twist+.025*sin(t*1.86)+turn*.13,
       -.03*step + .1*dodge - .07*hurt+.065*hit + turn*.18*(1-flight) - sway*1.42)
     head.rotation.set(.02+.22*stride+.25*dodge+.035*sin(t*1.6)+tilt*.72,
-      -.16*step+.11*sin(t*.79)-.35*lunge+turn*.16-.18*bank,.022*breath-turn*.11+.15*bank)
+      -.16*step+.11*sin(t*.79)-.35*lunge*twist+turn*.16-.18*bank,.022*breath-turn*.11+.15*bank)
     // Drive the ankle through its contact patch, then solve both leg segments.
     // At full extension the runner leaves the ground for the flight phase.
     const spread = .077+.12*cast+.06*dodge
@@ -991,13 +993,14 @@ export function createHero() {
       }
     }
     for (const {s,upper,lower,magic} of arms) {
-      const punch = s>0 ? hit : 0
-      const extend = s>0 ? thrust : 0
+      const lead=s===twist
+      const punch = lead ? hit : .4*finish
+      const extend = lead ? thrust : 0
       const spread = .163+.025*breath+stride*.075+air*.72+.41*dodge
       upper.position.y = .434+.008*breath+.016*stride*cos(pace)*s+.015*cast
       upper.rotation.set(-.225-.13*stride-.77*step*s-.68*dodge+.43*air+.076*s*rest
-        + (s>0?1.51*lunge:-.38*lunge) + .48*cast + .19*hurt,
-        s*(.11+.13*stride+.18*air-.2*cast)+.43*thrust, s*(spread+.2*hit+1.14*cast-.2*extend))
+        + (lead?1.51*lunge:-.38*lunge)+.66*finish + .48*cast + .19*hurt,
+        s*(.11+.13*stride+.18*air-.2*cast)+.43*thrust*twist, s*(spread+.2*hit+1.14*cast-.2*extend+.51*finish))
       lower.rotation.set(.35+.75*stride-.16*step*s+.48*dodge+.49*air+.24*hurt+.83*punch-.78*extend+.54*cast,
         -.12*s, -.087*s + sway)
       if(flight) {
@@ -1007,7 +1010,7 @@ export function createHero() {
         lower.rotation.x+=(.136-lower.rotation.x)*glide
         lower.rotation.z+=s*.064*glide
       }
-      const power = max(cast,s>0?hit:0)
+      const power = max(cast,punch)
       magic.visible = power>.012
       if(magic.visible) {
         magic.rotation.set(PI/2,t*4*s,0,'YXZ')

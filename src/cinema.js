@@ -192,7 +192,11 @@ export function createCinema(scene){
     }
     const closure=title==='天穹余烬'
     const courier=title.includes('邮差')
-    if(closure && index){
+    if(cut.merchant){
+      const angle=PI/2+(index?-.42+.21*u:.48-.32*u)
+      orbit(x,1.43,z,angle,(index?1.73-.23*u:2.47-.45*u)*portrait,1.84+.063*u,.065)
+      lens=42
+    }else if(closure && index){
       const rise=ease(d*.33)
       pos.set(-9+19*rise,11+19*rise,25+18*rise)
       look.set(0,16.4+2*rise,-37)
