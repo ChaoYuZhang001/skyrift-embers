@@ -406,6 +406,14 @@ export function createSound() {
         bell(fx,t+.031,81,.088,.81,-pan)
         if(name==='shatter')bell(fx,t+.078,88,.082,1.53,pan)
         break
+      case 'visitor':
+        wind(fx,t,2460,344,.21,1.73,.47,.37,1.2)
+        wind(fx,t+.27,830,124,.32,1.94,.36,-.46,1)
+        note(fx,t,330,.071,1.28,'sine',.17,.36,266,.11)
+        note(fx,t+.085,494,.048,1.64,'sine',.24,.14,402,.18)
+        note(fx,t+.19,164,.082,2.18,'sine',.31,-.37,131,.09)
+        bell(fx,t+.59,86,.037,1.89,-.59)
+        break
       case 'shell':
         wind(fx,t,1900,480,.067,.18,.006,.12)
         note(fx,t,410,.108,.11,brass,.002,.11,96)

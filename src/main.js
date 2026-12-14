@@ -16,7 +16,8 @@ import {createHero} from './hero.js'
 import {createCity} from './city.js'
 import {createParty} from './party.js'
 import {world,onLand,zone} from './world.js'
-import {createAdventure,shoreStory} from './adventure.js'
+import {createPassage} from './passage.js'
+import {createAdventure,shoreStory,prologue} from './adventure.js'
 import {planner} from './route.js'
 import {createSound} from './sound.js'
 import {islands,gap,clearance,platform,summit,createFlight} from './skyways.js'
@@ -93,7 +94,7 @@ performance.mark('city-ready')
 const renderer=new T.WebGLRenderer({canvas,context:gl,antialias:true})
 renderer.shadowMap.enabled=true
 renderer.shadowMap.type=T.PCFShadowMap
-const renderFrame=createOptics(renderer,scene,camera,coarse)
+const renderFrame=createOptics(renderer,scene,camera,coarse,terrain.light)
 let ratio=coarse?1.25:1.5
 function resize(){
  const w=innerWidth,h=innerHeight
@@ -189,7 +190,7 @@ let drag=null,speed=0,travel=0,anim={}
 let eclipse=0,raging=false
 let cameraCombat=duel?1:0,impact=0,hitPause=0,input,slowTime=0,trialTime=0
 const pad=createPad({menu,trace,next,depart,note:playNote,action:id=>pulses.add(id),unlock:()=>sound.unlock()})
-let cinema,landscape,hall,current
+let cinema,landscape,hall,current,passage
 let wind=data?.wind??0
 let indoors=false,trackingHall=false
 const fly=createFlight(p,player,walls,play,toast,save,data)
@@ -320,6 +321,7 @@ function changeRoom(enter,restore=false){
 function leaveHall(){changeRoom(false)}
 if(data?.vault&8)changeRoom(true,true)
 else {
+ if(!duel&&Math.abs(p.x)<56&&p.z>-35&&p.z<72)passage=createPassage(scene,play)
  populate()
  landscape=highlands(scene,islands)
  landscape(0,fly.stars,p)
@@ -562,6 +564,11 @@ function readLink(){
    linkPeriod='dusk';linkWeather='rain'
    if(panel==='settings'){$('period').value=period();$('weather').value=weather()}
    terrain.update(elapsed,p,camera,period(),platform(p.x,p.z),eclipse,weather())
+   return
+ }
+ if(location.hash==='#prologue'){
+   history.replaceState(null,'',location.pathname+location.search)
+   if(!cut&&!panel&&!current?.active)story({...prologue,replay:true,listener:{position:new T.Vector3(3,0,10)}})
    return
  }
  if(location.hash==='#memory'){
@@ -1007,9 +1014,13 @@ function frame(now){
    if(cut&&(options.autoStory||cut.replay||cut.finale)&&storyTime()>=cut.until&&(!narration.active||storyTime()>=cut.until+6))next()
    if(p.z>35||cut?.shore||cut?.title==='沉钟殿'||cut?.title==='天穹余烬')south(storyTime(),terrain.night)
    if(cut?.replay){
+     if(cut.prologue){
+       game.act(cut,cut.clock,dt,player)
+       sanctuaries(cut.clock,terrain.night,null)
+     }
      cameraFrame(dt)
      sound.update(dt,2,false,0,0)
-     terrain.update(elapsed,p,camera,period(),platform(p.x,p.z),0,'clear')
+     terrain.update(elapsed,p,camera,period(),platform(p.x,p.z),0,'clear',cut.prologue?look:p)
    }else{
      if(!cut&&!panel)simulate(dt)
      else if(!indoors&&!panel)game.act(cut,elapsed,dt,player)
@@ -1027,7 +1038,7 @@ function frame(now){
        if(dark&&!raging)play('omen')
        raging=dark
        eclipse=clamp(eclipse+(dark?dt*.88:-dt*.61),0,1)
-       terrain.update(elapsed,p,camera,period(),platform(p.x,p.z),eclipse,weather())
+       terrain.update(elapsed,p,camera,period(),platform(p.x,p.z),eclipse,weather(),cut?.prologue?look:p)
        landscape??=highlands(scene,islands)
        landscape(elapsed,fly.stars,p)
        sanctuaries(elapsed,terrain.night,cut?.title?.includes('弥拉')?null:p)
@@ -1038,6 +1049,10 @@ function frame(now){
      sound.update(dt,indoors?8:fly.flying?7:fly.height?4+summit(p.x,p.z).id:zone(p.x,p.z),!!s.enemy,fly.glide,min(1,(current?.active?current.speed:fly.speed)/29),indoors?0:terrain.weather.rain)
      if(elapsed-lastSave>4){save();lastSave=elapsed}
    }
+ }
+ if(!panel){
+   if(!passage&&(cut?.prologue||(!duel&&!indoors&&Math.abs(p.x)<56&&p.z>-35&&p.z<72&&elapsed%74<9.18)))passage=createPassage(scene,play)
+   passage?.(storyTime(),cut,p,!indoors&&!current?.active)
  }
  party.update(dt,elapsed,indoors?gatePresence:player,indoors?{}:anim,{indoors,paused:!!panel||document.hidden,busy:!!cut||!!s.enemy||!!s.raceTime||!!current?.active})
  if(!loaded)performance.mark('first-submit')

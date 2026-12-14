@@ -418,11 +418,11 @@ export function world(scene,lightweight){
   const dayTime={dawn:.14,dusk:.448,night:.7}
   const anchor=new T.Vector3(),sunset=new T.Color(0xff9670),embers=new T.Color(0x9c3857)
   const overcast=new T.Color(0xb5cef2),mist=new T.Color(0x8599b2)
-  return {obs,light,weather,get night(){return skyU.skyPhase.value.y},update(t,player,camera,period='auto',ground=0,eclipse=0,climate='auto'){
+  return {obs,light,weather,get night(){return skyU.skyPhase.value.y},update(t,player,camera,period='auto',ground=0,eclipse=0,climate='auto',subject=player){
     const rain=weather.update(t,climate)
     wind.value=t
     sky.position.copy(camera.position);sky.material.uniforms.skyTime.value=t
-    const x=Math.round(player.x/5)*5,z=Math.round(player.z/5)*5
+    const x=Math.round(subject.x/5)*5,z=Math.round(subject.z/5)*5
     const phase=dayTime[period]??((t/660+.14)%1)
     const elevation=sin(phase*TAU)
     const night=Math.max(.82*eclipse,1-smooth(elevation,-.34,.18))
@@ -447,7 +447,7 @@ export function world(scene,lightweight){
     skyU.skyPhase.value.set(dusk,night)
     direction.y=Math.max(.38,direction.y)
     scene.fog.density=.0064+.003*rain-.0019*smooth(player.y,4,42)
-    const y=Math.round(player.y/5)*5
+    const y=Math.round(subject.y/5)*5
     light.position.copy(direction.normalize().multiplyScalar(83)).add(anchor.set(x,y,z))
     light.target.position.set(x,y,z)
     meadowMaterial.color.setRGB(1-.73*night-.2*dusk,1-.77*night-.44*dusk,1-.55*night-.3*dusk)

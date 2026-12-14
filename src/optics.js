@@ -29,6 +29,28 @@ const finalShader=`
  uniform sampler2D picture,depthImage,veil;
  uniform vec2 clipPlane,texel;
  uniform float aperture,focus,night,scale;
+ uniform highp sampler2DShadow sunlight;
+ uniform mat4 viewToSun;
+ uniform vec2 raySpread;
+ uniform float haze;
+ // March only to the nearest visible surface. Sample the same depth map as the ground.
+ vec3 air(vec3 color,float z){
+   if(haze<=.001||z<1.8)return color;
+   vec3 view=vec3((st*2.-1.)*raySpread,-1.);
+   float span=min(27.,z-.09);
+   vec3 stepRay=mat3(viewToSun)*view*(span/12.);
+   float jitter=fract(52.982*fract(dot(gl_FragCoord.xy,vec2(.06711,.00584))));
+   vec3 q=viewToSun[3].xyz+jitter*stepRay;
+   float beams=0.;
+   #pragma unroll_loop_start
+   for ( int i = 0; i < 12; i ++ ) {
+     beams+=texture(sunlight,q)*(1.-smoothstep(.39,.499,max(abs(q.x-.5),abs(q.y-.5))));
+     q+=stepRay;
+   }
+   #pragma unroll_loop_end
+   float mist=haze*span*.0045;
+   return color*(1.-.79*mist)+vec3(.76,.56,.31)*mist*(beams/12.);
+ }
  float depth(vec2 uv){
    float z=textureLod(depthImage,uv,0.).r;
    return clipPlane.x*clipPlane.y/(clipPlane.y-(clipPlane.y-clipPlane.x)*z);
@@ -68,6 +90,7 @@ const finalShader=`
    vec3 rgb=texture2D(picture,st).rgb;
    if(aperture>.01)rgb=lens(rgb,z);
    if(z<32.)rgb*=contact(z);
+   rgb=air(rgb,z);
    vec3 spill=texture2D(veil,st).rgb;
    rgb+=spill*(.073+night*.255);
    float l=dot(rgb,vec3(.2126,.7152,.0722));
@@ -83,7 +106,7 @@ const finalShader=`
  }
 `
 
-export function createOptics(renderer,scene,camera,coarse){
+export function createOptics(renderer,scene,camera,coarse,sun){
  const viewport=new T.Vector2()
  let screen,blurA,blurB,composite,pass,quad
  const supported=renderer.extensions.has('EXT_color_buffer_float')
@@ -97,6 +120,7 @@ export function createOptics(renderer,scene,camera,coarse){
    })
    pass=shader(filter,{picture:null,delta:new T.Vector2(),isolate:1})
    composite=shader(finalShader,{picture:screen.texture,depthImage:screen.depthTexture,veil:blurB.texture,
+     sunlight:null,viewToSun:new T.Matrix4(),raySpread:new T.Vector2(),haze:0,
      clipPlane:new T.Vector2(camera.near,camera.far),texel:new T.Vector2(),scale:1,focus:0,aperture:0,night:0})
    quad=new T.Mesh(new T.PlaneGeometry(2,2),pass)
    quad.frustumCulled=false
@@ -136,6 +160,13 @@ export function createOptics(renderer,scene,camera,coarse){
    const u=composite.uniforms
    u.texel.value.set(1/w,1/h)
    u.scale.value=h/(2*Math.tan(camera.fov*Math.PI/360))
+   const shadow=sun?.shadow
+   u.sunlight.value=shadow?.map?.depthTexture||null
+   u.haze.value=world===scene&&u.sunlight.value?Math.max(0,(sun.intensity-1.4)/2)*(1-night):0
+   if(u.haze.value>0){
+     u.viewToSun.value.multiplyMatrices(shadow.matrix,camera.matrixWorld)
+     u.raySpread.value.set(1/camera.projectionMatrix.elements[0],1/camera.projectionMatrix.elements[5])
+   }
    u.night.value=night
    u.focus.value=focus
    u.aperture.value=focus?Math.min(14,h*.011)*Math.min(1,5/focus):0

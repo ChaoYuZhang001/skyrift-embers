@@ -9,6 +9,8 @@ const integer = (v, high, low = 0) => Number.isFinite(v) ? clamp(Math.floor(v), 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z)
 const mira = { x: 3, z: 8, name: '弥拉', type: 'npc' }
 const luth = { x: -13, z: 12, name: '邮差阿洛', type: 'npc' }
+export const prologue={title:'守钟人 · 弥拉',x:mira.x,z:mira.z,prologue:true,
+  lines:['昨夜，城下的海又涨了三尺。父亲守着的钟，却一百年没响过了。','看，它又往西飞了。你跟着星鳐过桥，替我听听，钟还记不记得他的声音？']}
 export const shoreStory={title:'镜汐庭',x:109,z:0,shore:true,lines:['水面映出弥拉儿时的家。窗台上，父亲正把一封信压在海螺下。', '海螺滚向南方，落进了沉钟殿。']}
 const shrines = [
   { x: -109, z: 0, name: '风息台', type: 'shrine' },
@@ -750,7 +752,7 @@ export function createAdventure(scene, callbacks = {}, save) {
       if (state.chapter===0) {
         state.chapter = 1
         gain(12)
-        tale(mira,'守钟人 · 弥拉', '昨夜，城下的海又涨了三尺。父亲守着的钟，却一百年没响过了。', '能替我去西桥尽头听听风吗？那里藏着钟的第一道回声。')
+        tell(prologue)
       } else if (state.chapter===4) {
         state.chapter = 5
         gain(100)
@@ -841,6 +843,10 @@ export function createAdventure(scene, callbacks = {}, save) {
     return focus
   }
   function act(cut,t,dt,player) {
+    if(cut?.prologue&&cut.replay){
+      npcs[0].animate(cut,t,dt,cut.listener)
+      return
+    }
     for (const npc of npcs) npc.animate(cut,t,dt,player)
     const f=foes.at(-1)
     if(cut?.finale)f.pose(t,dt,{impact:Math.exp(-4*(t-cut.start))})

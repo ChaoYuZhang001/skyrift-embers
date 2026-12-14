@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {crossing} from './passage.js'
 import {createMemory} from './memory.js'
 
 const {sin,cos,atan2,hypot,exp,PI,min,max}=Math
@@ -206,7 +207,7 @@ export function createCinema(scene){
 
   function frame(cut,elapsed,player,camera,pos,look,play){
     if(active!==cut)start(cut,player)
-    const {x,z,title,index,lines}=cut, p=player.position
+    const {x,z,title,index,lines}=cut, p=(cut.listener||player).position
     const t=max(0,elapsed-cut.start), d=max(0,elapsed-cut.focus)
     const u=ease(d*.52), drift=sin(d*.31)*.031
     const f=atan2(p.x-x,p.z-z), gap=hypot(p.x-x,p.z-z)
@@ -264,20 +265,18 @@ export function createCinema(scene){
       echo(0,25,-26,28,pearl,d,true)
       sparks(0,4,-22,21,35,dawn,d,136)
       spiral(0,2,-23,26,10,dawn,d)
-    }else if((courier || title.includes('弥拉')) && index && lines.length>1){
-      if(courier){
-        pos.set(-7+6*u,10+5*u,6-3*u)
-        look.set(-6+4*u,1,19+6*u)
-        spiral(-9,.27,20,3.61,1.87,dawn,d)
-        sparks(-9,.08,20,2.2,4,dawn,d)
-        echo(-9,.1,20,5,dawn,d)
-      }else{
-        pos.set(-66-16*u,11+3*u,-10+13*u)
-        look.set(-108,2.7,0)
-        lens=42-5*u
-        sparks(-109,.2,0,6,12,dawn,d)
-        spiral(-109,.2,0,11,3.8,dawn,d)
-      }
+    }else if(courier && index && lines.length>1){
+      pos.set(-7+6*u,10+5*u,6-3*u)
+      look.set(-6+4*u,1,19+6*u)
+      spiral(-9,.27,20,3.61,1.87,dawn,d)
+      sparks(-9,.08,20,2.2,4,dawn,d)
+      echo(-9,.1,20,5,dawn,d)
+    }else if(cut.prologue&&index){
+      lens=crossing(d,narrow,pos,look)
+      const light=smooth((d-2.77)/1.7)
+      sparks(-109,.2,0,5.33,10*light,dawn,d,Math.floor(light*118))
+      if(light>0)spiral(-109,.2,0,9.7*light,3.52*light,dawn,d)
+      if(d>3.65&&cue===0){cue=1;play('note0')}
     }else if(closure || courier || title.includes('弥拉')){
       const side=courier?-1:1
       const angle=f+side*((closure?.75:.55)-.28*u+drift+.12*max(0,1.65-gap))
@@ -403,7 +402,7 @@ export function createCinema(scene){
     const along=((p.x-pos.x)*dx+(p.z-pos.z)*dz)/(dx*dx+dz*dz)
     const near=along>-.19 && along<1.03 && pos.y+(look.y-pos.y)*along<2.1 &&
       hypot(pos.x+along*dx-p.x,pos.z+along*dz-p.z)<.57
-    if(near && player.visible){
+    if((near||cut.listener) && player.visible){
       paused.push(player)
       player.visible=false
     }
