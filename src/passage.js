@@ -35,10 +35,10 @@ export function crossing(t,narrow,pos,look){
   return 47+4*entry-8*settle
 }
 
-export function createPassage(scene,play){
+export function createPassage(scene,play,visitor){
   const group=new T.Group()
   group.name='First crossing'
-  const {root,update}=createVisitor()
+  const {root,update}=createVisitor(visitor)
   root.children[0].castShadow=true
   group.add(root)
   scene.add(group)

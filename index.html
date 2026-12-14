@@ -6,15 +6,12 @@
 <meta name="theme-color" content="#183d54">
 <title>天穹余烬 · Skyrift Embers</title>
 <link rel="icon" href="data:,">
-<style>/*UI*/</style>
+<script id="first-scene">/*FIRST_SCENE*/</script>
+<script>/*PRECOMPUTE*/</script>
 </head>
 <body>
 <canvas id="world" tabindex="0" aria-label="天穹余烬 · 浮光王域"></canvas>
-<script>
-performance.mark('context-request')
-document.getElementById('world').getContext('webgl2',{antialias:true,alpha:false,powerPreference:'high-performance'})
-performance.mark('context-ready')
-</script>
+<style>/*UI*/</style>
 <div id="veil"></div>
 <div id="intro"><strong>天穹余烬</strong><i></i><span>正在进入晨曦城</span></div>
 <main id="ui" hidden>

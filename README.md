@@ -1,6 +1,6 @@
 # 天穹余烬 · Skyrift Embers
 
-[在线游玩](https://chaoyuzhang001.github.io/skyrift-embers/) · [追踪烬光圣堂](https://chaoyuzhang001.github.io/skyrift-embers/#palace) · [前往果摊](https://chaoyuzhang001.github.io/skyrift-embers/#market) · [追逐星鳐](https://chaoyuzhang001.github.io/skyrift-embers/#wind) · [窗台上的海螺](https://chaoyuzhang001.github.io/skyrift-embers/#memory) · [沉钟试炼](https://chaoyuzhang001.github.io/skyrift-embers/#dusk) · [雨中暮色](https://chaoyuzhang001.github.io/skyrift-embers/#rain) · [晨曦杯](https://chaoyuzhang001.github.io/skyrift-embers/#regatta) · [未响的钟](https://chaoyuzhang001.github.io/skyrift-embers/#prologue) · v0.13.0
+[在线游玩](https://chaoyuzhang001.github.io/skyrift-embers/) · [追踪烬光圣堂](https://chaoyuzhang001.github.io/skyrift-embers/#palace) · [前往果摊](https://chaoyuzhang001.github.io/skyrift-embers/#market) · [追逐星鳐](https://chaoyuzhang001.github.io/skyrift-embers/#wind) · [窗台上的海螺](https://chaoyuzhang001.github.io/skyrift-embers/#memory) · [沉钟试炼](https://chaoyuzhang001.github.io/skyrift-embers/#dusk) · [雨中暮色](https://chaoyuzhang001.github.io/skyrift-embers/#rain) · [晨曦杯](https://chaoyuzhang001.github.io/skyrift-embers/#regatta) · [未响的钟](https://chaoyuzhang001.github.io/skyrift-embers/#prologue) · v0.14.0
 
 一款在浏览器中实时渲染的原创第三人称动作 RPG。打开 [docs/index.html](docs/index.html) 即可从晨曦城开始游戏。需要支持 WebGL 2 的浏览器。音乐在首次操作后播放。
 
@@ -109,6 +109,7 @@ node test/regatta.mjs
 node test/regatta-pad.mjs
 node test/current.mjs
 node test/startup.mjs
+node test/precompute.mjs
 node test/cold.mjs
 node test/gamepad.mjs
 node test/market.mjs
@@ -138,6 +139,8 @@ node test/perf.mjs
 - 飞行测试使用地图导航，依次落地、解谜、获得金翼并返城，验证空中存档能在独立触屏上下文恢复。同行测试使用本地模拟信令和真实 WebRTC 数据通道，未覆盖公网直连。
 - 接续测试从渲染结果识别二维码，在独立浏览器上下文验证拒绝、接收和重载。光照和夜间任务测试覆盖昼夜变化、事件进度和引路星跨端迁移。
 - 星鳐测试覆盖冲刺时机、提前操作、漏环、奖励、重复挑战、存档迁移与触屏退出。
+- 首次进入时，页面内嵌的 Worker 提前计算星鳐的网格、动画权重、草地和石板贴图，完成后把数组转交给渲染器。浏览器禁用 Worker、创建失败或等待超时，会用同一套算法在本地同步生成。无需额外资源请求。
+- 进入主城时保留仍在按住的 WASD 移动键，松开按键、切换页面或失去焦点会清除相应输入。首次进入后可直接移动。
 - 主城、集市和空岛在首帧一起绘制。首次绘制前查询着色器状态，减少提交过程中等待图形驱动的次数。
 - 从文档导航开始计时，首帧提交后写入 world-rendered 标记，下一次动画帧回调写入 world-interactive 标记。perf 脚本此时按下 W，等到目标距离从 14 米变小时记录 moved。它包含了移动一段距离所需时间。startup 脚本单独记录图形接口耗时和前 14 帧间隔。两种标记均无法代替屏幕实拍。
 

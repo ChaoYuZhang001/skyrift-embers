@@ -2,9 +2,21 @@ import {build} from 'esbuild'
 import {readFile,writeFile,mkdir,readdir} from 'node:fs/promises'
 import {gzipSync} from 'node:zlib'
 const read=p=>readFile(p,'utf8')
+async function bundle(file,globalName){
+ const built=await build({entryPoints:[file],globalName,bundle:true,minify:true,write:false,target:'es2020',format:'iife'})
+ return built.outputFiles[0].text
+}
+const worker=await bundle('src/first-scene.js','OpeningArt')
+const warm=await bundle('src/precompute.js')
 const script=await build({
  entryPoints:['src/main.js'],bundle:true,minify:true,write:false,legalComments:'inline',target:'es2020',format:'iife',
- plugins:[{name:'explicit-ice',setup(b){
+ // The same geometry and surface generators run on either side of the worker boundary.
+ plugins:[{name:'shared-art',setup(b){
+   b.onLoad({filter:/[\\/](visitor-buffers|surface-maps)\.js$/},({path})=>{
+     const exports=path.endsWith('surface-maps.js')?'bakeGround':'bakeVisitor,deform'
+     return {contents:'export const {'+exports+'}=OpeningArt',loader:'js'}
+   })
+ }},{name:'explicit-ice',setup(b){
    b.onLoad({filter:/peerjs[\\/]dist[\\/]bundler\.mjs$/},async ({path})=>{
      const contents=(await read(path)).replace(/iceServers:\s*\[[\s\S]*?\],\s*sdpSemantics:/,'iceServers: [], sdpSemantics:')
      return {contents,loader:'js'}
@@ -29,7 +41,7 @@ for (const name of files){
    notices.push(name+doc.slice(index))
  }
 }
-const html=(await read('index.html')).replace('/*GAME*/',()=>game).replace('/*UI*/',()=>css).replace('</body>',()=>'<!--\n'+notices.join('\n').replaceAll('--','- -')+'\n-->\n</body>')
+const html=(await read('index.html')).replace('/*FIRST_SCENE*/',()=>worker).replace('/*PRECOMPUTE*/',()=>warm).replace('/*GAME*/',()=>game).replace('/*UI*/',()=>css).replace('</body>',()=>'<!--\n'+notices.join('\n').replaceAll('--','- -')+'\n-->\n</body>')
 await mkdir('docs',{recursive:true})
 await writeFile('docs/index.html',html)
 await writeFile('docs/.nojekyll','')

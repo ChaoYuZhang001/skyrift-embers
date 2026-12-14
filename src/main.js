@@ -31,6 +31,8 @@ import {createSanctuaries} from './sanctuaries.js'
 import {createCinema} from './cinema.js'
 import {createLanterns} from './lanterns.js'
 performance.mark('game-start')
+launch()
+async function launch(){
 
 const $=id=>document.getElementById(id)
 const icons={duelResult:BellRing,tune:BellRing,again:RotateCcw,flight:Feather,north:ChevronDown,sun:Sun,moon:Moon,star:Star,orrery:Orbit,atlas:MapIcon,talents:Orbit,party:Users,journal:BookOpen,audio:Volume2,menu:Settings,settings:Settings,
@@ -79,6 +81,10 @@ $('audio').onclick=()=>{options.sound=!options.sound;audio();sound.unlock()}
 $('sounds').onchange=()=>{options.sound=$('sounds').checked;audio();sound.unlock()}
 window.addEventListener('pointerdown',()=>sound.unlock(),{capture:true})
 const coarse=matchMedia('(pointer:coarse)').matches
+const first=await globalThis.takeFirstScene()
+delete globalThis.takeFirstScene
+const heldDirections=globalThis.takeDirection()
+delete globalThis.takeDirection
 const gl=canvas.getContext('webgl2',{antialias:true,alpha:false,powerPreference:'high-performance'})
 if(!gl){
  $('intro').querySelector('span').textContent='无法启动 WebGL 2，请检查浏览器的硬件加速设置。'
@@ -87,7 +93,7 @@ if(!gl){
 const camera=new T.PerspectiveCamera(63,1,.07,570),scene=new T.Scene()
 // Let the browser bring up the GPU while we build the first view on the CPU.
 prepareHud()
-const terrain=world(scene,coarse)
+const terrain=world(scene,coarse,first?.ground)
 performance.mark('terrain-ready')
 const city=createCity(scene),hero=createHero(),player=hero.root
 performance.mark('city-ready')
@@ -185,7 +191,7 @@ p.set(data?.x??0,0,data?.z??22)
 player.rotation.y=data?.face??0
 let yaw=data?.yaw??0,pitch=.314,zoom=5.82,shake=0,fall=0,dodge=0,rollAngle=0
 let elapsed=0,panel='',cut=null,loaded=false,freezeSave=false,lastStep=0,autoYaw=null
-const keys=new Set(),pulses=new Set(),held=new Set(),stick={x:0,y:0,id:null}
+const keys=heldDirections,pulses=new Set(),held=new Set(),stick={x:0,y:0,id:null}
 let drag=null,speed=0,travel=0,anim={}
 let eclipse=0,raging=false
 let cameraCombat=duel?1:0,impact=0,hitPause=0,input,slowTime=0,trialTime=0
@@ -321,11 +327,12 @@ function changeRoom(enter,restore=false){
 function leaveHall(){changeRoom(false)}
 if(data?.vault&8)changeRoom(true,true)
 else {
- if(!duel&&Math.abs(p.x)<56&&p.z>-35&&p.z<72)passage=createPassage(scene,play)
+ if(!duel&&Math.abs(p.x)<56&&p.z>-35&&p.z<72)passage=createPassage(scene,play,first?.visitor)
  populate()
  landscape=highlands(scene,islands)
  landscape(0,fly.stars,p)
 }
+if(first){first.ground=null;first.visitor=null}
 renderer.compile(indoors?hall.scene:scene,camera)
 // Resolve shader status before drawing, while the GPU queue is still short.
 for(const program of renderer.info.programs)program.getUniforms()
@@ -1078,4 +1085,5 @@ function frame(now){
  requestAnimationFrame(frame)
 }
 frame(last)
+}
 }

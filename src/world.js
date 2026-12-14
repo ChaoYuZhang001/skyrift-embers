@@ -1,5 +1,6 @@
 import * as T from 'three'
 import {createWeather} from './weather.js'
+import {bakeGround} from './surface-maps.js'
 import {grove} from './grove.js'
 const {sin,cos,PI,hypot}=Math,TAU=PI*2
 export const lands=[[0,0,62],[-112,0,36],[112,0,36],[0,112,36]]
@@ -15,14 +16,12 @@ function makeMap(n,draw,repeat=true){
   m.anisotropy=4;m.colorSpace=T.SRGBColorSpace
   return m
 }
-export function world(scene,lightweight){
-  let seed=12426
+export function world(scene,lightweight,ground=bakeGround()){
+  let seed=ground.seed
   const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296)
   const pick=a=>a[Math.floor(rand()*a.length)]
   function noiseMap(n){
-    const data=new Uint8Array(n*n)
-    for(let i=0;i<data.length;i++) data[i]=rand()*255
-    const tex=new T.DataTexture(data,n,n,T.RedFormat)
+    const tex=new T.DataTexture(ground.noise,n,n,T.RedFormat)
     tex.wrapS=tex.wrapT=T.RepeatWrapping;tex.minFilter=tex.magFilter=T.LinearFilter;tex.needsUpdate=true
     return tex
   }
@@ -136,52 +135,19 @@ export function world(scene,lightweight){
   function add(g,m,x,y,z){
     const obj=new T.Mesh(g,m);obj.position.set(x,y,z);obj.receiveShadow=true;scene.add(obj);return obj
   }
-  const grassMap=makeMap(256,(c,n)=>{
-    c.fillStyle='#70ab62';c.fillRect(0,0,n,n)
-    for(let i=0;i<6000;i++){
-      c.fillStyle=pick(['#c6e16942','#bada6144','#377c5344','#08464622'])
-      c.fillRect(rand()*n,rand()*n,rand()*7+2,rand()*4+1)
-    }
-  })
-  const pathMap=makeMap(512,(c,n)=>{
-    c.fillStyle='#827979';c.fillRect(0,0,n,n)
-    for(let j=0;j<8;j++)for(let i=-1;i<4;i++){
-      let x=(i+(j%2)*.5)*128,y=j*64
-      c.fillStyle='#afa095';c.fillRect(x+.7,y+.7,127,63)
-      c.fillStyle='#f7ecd6';c.fillRect(x+1.5,y+1.5,125,61)
-      let grad=c.createLinearGradient(x,y,x+20,y+64)
-      grad.addColorStop(0,pick(['#ece2d3','#d5cdbf','#dbd2c6','#ddd4c3']))
-      grad.addColorStop(1,pick(['#d0c5b6','#c1b6b2','#bbada6','#c8bdb4']))
-      c.fillStyle=grad;c.fillRect(x+2.8,y+2.8,123.6,59.5)
-    }
-    c.save()
-    c.globalCompositeOperation='multiply'
-    for(let i=0;i<360;i++){
-      const px=rand()*n,py=rand()*n,r=rand()*23+3
-      const pool=c.createRadialGradient(px,py,0,px,py,r)
-      pool.addColorStop(0,pick(['#5447481b','#49383120','#78747719']))
-      pool.addColorStop(1,'#64584a00')
-      c.fillStyle=pool;c.fillRect(px-r,py-r,2*r,2*r)
-    }
-    for(let i=0;i<100;i++){
-      let x=rand()*512,y=64*Math.floor(rand()*9)
-      c.lineWidth=.7+rand()*.65;c.strokeStyle='#46292140'
-      c.beginPath();c.moveTo(x,y)
-      const dir=rand()>.5?-1:1
-      for(let m=0;m<3+4*rand();m++){
-        x+=rand()*12-6;y+=dir*rand()*8
-        c.lineTo(x,y)
-      }
-      c.stroke()
-    }
-    c.restore()
-    let im=c.getImageData(0,0,n,n)
-    for(let i=0;i<im.data.length;i+=4){
-      let v=(rand()-.5)*23
-      for(let j=0;j<3;j++)im.data[i+j]+=v
-    }
-    c.putImageData(im,0,0)
-  })
+  function surface(bytes,n){
+    const m=new T.DataTexture(new Uint8Array(bytes.buffer,bytes.byteOffset,bytes.byteLength),n,n)
+    m.wrapS=m.wrapT=T.RepeatWrapping
+    m.colorSpace=T.SRGBColorSpace
+    m.flipY=m.generateMipmaps=true
+    m.minFilter=T.LinearMipmapLinearFilter
+    m.magFilter=T.LinearFilter
+    m.anisotropy=4
+    m.needsUpdate=true
+    return m
+  }
+  const grassMap=surface(ground.grassMap,256)
+  const pathMap=surface(ground.pathMap,512)
   // Generate a relief channel from the same stones, using the joints for deep grooves.
   const relief=pathMap.clone()
   relief.colorSpace=T.NoColorSpace
