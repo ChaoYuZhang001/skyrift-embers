@@ -5,7 +5,8 @@ const TAU = PI * 2;
 const sin = Math.sin, cos = Math.cos;
 const ivory = 0xffedd2, pearl = 0xfff6df, stone = 0xe1ceaf;
 const shade = 0x9f98a4, slate = 0x545674, gold = 0xf7b942, gilt = 0xffe189;
-const lapis = 0x2656a0, cobalt = 0x183364, jade = 0x34789c;
+const lapis = 0x176d9e, cobalt = 0x153264, jade = 0x13888b;
+const enamel = 0x06596c, verdigris = 0x28c7bd, bronze = 0xad5821;
 const night = 0x172443, glass = 0x52c5df, lamp = 0xffca72;
 const colourCache = new Map();
 
@@ -20,7 +21,7 @@ function mason(glazed=false) {
   const uv = new Float32Array(size*2), ix = new Uint16Array(size*2);
   let vertices = 0, indices = 0;
   const u = new THREE.Vector3(), v = new THREE.Vector3();
-  function face(points, tint, bottom = 1, top = bottom, tex=null) {
+  function face(points, tint, bottom = 1, top = bottom, tex=null, tiles=false) {
     const offset = vertices;
     if (offset+points.length>size) throw new RangeError('Citadel geometry capacity exceeded');
     if (!colourCache.has(tint)) colourCache.set(tint, new THREE.Color(tint));
@@ -31,7 +32,13 @@ function mason(glazed=false) {
       v.set(d[0]-a[0], d[1]-a[1], d[2]-a[2]);
       u.cross(v).normalize();
     }
-    const side = Math.abs(u.x) > Math.abs(u.z), flat = Math.abs(u.y) > .8;
+    const side = Math.abs(u.x) > Math.abs(u.z), flat = !tiles && Math.abs(u.y) > .8;
+    // Each half of the atlas spans 20 metres. Translate each face by whole
+    // texture courses, keeping the mortar aligned through adjoining facets.
+    const axis = side ? 2 : 0, vertical = flat ? 2 : 1;
+    const originX = Math.round((points[0][axis]+points[2][axis])*.4)*1.25;
+    const originY = Math.round((points[0][vertical]+points[2][vertical])*.4)*1.25;
+    const polished = tint===gold || tint===gilt || tint===bronze;
     for (let i = 0; i < points.length; i++) {
       const [x, y, z] = points[i];
       const ao = i < 2 ? bottom : top;
@@ -40,9 +47,10 @@ function mason(glazed=false) {
       if(norm) {
         norm[p]=u.x;norm[p+1]=u.y;norm[p+2]=u.z;
       }
-      col[p]=c.r*ao;col[p+1]=c.g*ao;col[p+2]=c.b*(.14+.86*ao);
-      uv[q]=tex ? tex[i*2] : (side ? z : x)/5.8;
-      uv[q+1]=tex ? tex[i*2+1] : (flat ? z : y)/5.8;
+      const value=polished ? ao*(i<2?.94:1.48) : ao;
+      col[p]=c.r*value;col[p+1]=c.g*value;col[p+2]=c.b*(.14+.86*value);
+      uv[q]=tex ? tex[i*2] : (tiles ? .75 : .25)+((side ? z : x)-originX)*.025;
+      uv[q+1]=tex ? tex[i*2+1] : .5+((flat ? z : y)-originY)*.05;
       vertices++;
     }
     ix[indices++]=offset;ix[indices++]=offset+1;ix[indices++]=offset+2;
@@ -71,33 +79,59 @@ function mason(glazed=false) {
 function masonryMap() {
   if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = 256;
-  const ctx = canvas.getContext('2d',{willReadFrequently:true});
+  canvas.width = 1024; canvas.height = 512;
+  const ctx = canvas.getContext('2d');
   let seed = 68421;
   const rand = () => ((seed = Math.imul(seed, 1664525) + 1013904223 >>> 0) / 4294967296);
-  ctx.fillStyle = '#aaa6af';
-  ctx.fillRect(0, 0, 256, 256);
-  for (let row = 0; row < 16; row++) {
-    for (let col = 0; col < 8; col++) {
-      const x = col * 32 - (row % 2) * 16;
-      const g = ctx.createLinearGradient(0, row*16, 0, row*16+16);
-      const n = 223 + Math.floor(rand() * 30);
-      g.addColorStop(0, '#ffffff');
-      g.addColorStop(.14, 'rgb(' + n + ',' + n + ',' + n + ')');
-      g.addColorStop(1, 'rgb(' + (n-12) + ',' + (n-14) + ',' + (n-16) + ')');
-      ctx.fillStyle = g;
-      ctx.fillRect(x+.7, row*16+1, 31.3, 15);
-      if (x < 0) ctx.fillRect(256+x+.7, row*16+1, 31.3, 15);
+  ctx.fillStyle = '#9693a1';
+  ctx.fillRect(0, 0, 512, 512);
+  for(let row=0;row<32;row++){
+    const y=row*16;
+    const g=ctx.createLinearGradient(0,y,0,y+16);
+    g.addColorStop(0,'#fffcf4');g.addColorStop(.13,'#ede8db');
+    g.addColorStop(.79,'#e4e0dc');g.addColorStop(1,'#b0abb8');
+    for(let col=0;col<=16;col++){
+      const x=col*32-(row%2)*16;
+      ctx.fillStyle=g;ctx.fillRect(x+.8,y+.7,31.2,15.3);
+      ctx.fillStyle=rand()>.5?'#eefaff':'#8e6553';
+      ctx.globalAlpha=rand()*.17;ctx.fillRect(x+1,y+1,31,15);
+      ctx.globalAlpha=1;
+      ctx.fillStyle='#fff9e4';ctx.fillRect(x+1,y+1,1,12);
     }
   }
-  const pixels = ctx.getImageData(0,0,256,256);
-  for (let i = 0; i < pixels.data.length; i += 4) {
-    const n = (rand() - .5) * 26 + 3*sin(i*.0006)*cos((i%1024)*.019);
-    for (let k = 0; k < 3; k++) pixels.data[i+k] += n;
+  // Interlocking scallops, roll shadows and a pale glaze on each lower lip.
+  ctx.save();ctx.beginPath();ctx.rect(512,0,512,512);ctx.clip();
+  ctx.fillStyle='#163764';ctx.fillRect(512,0,512,512);
+  const scale=new Path2D();
+  scale.moveTo(0,0);scale.lineTo(16,0);scale.lineTo(16,8);
+  scale.quadraticCurveTo(15,15,8,17);scale.quadraticCurveTo(1,15,0,8);scale.closePath();
+  for(let j=-1;j<64;j++){
+    const y=j*8;
+    ctx.save();ctx.translate(512-Math.abs(j%2)*8,y);
+    const g=ctx.createLinearGradient(0,0,0,17);
+    g.addColorStop(0,'#2c4864');g.addColorStop(.53,'#6e8dbe');
+    g.addColorStop(.82,'#d1ecff');g.addColorStop(.94,'#fffdd1');g.addColorStop(1,'#496c91');
+    for(let i=0;i<33;i++){
+      ctx.fillStyle=g;ctx.fill(scale);
+      ctx.strokeStyle='#1b3a65';ctx.lineWidth=.8;ctx.stroke(scale);
+      ctx.globalAlpha=rand()*.24;ctx.fillStyle='#144c87';ctx.fill(scale);
+      ctx.globalAlpha=1;ctx.translate(16,0);
+    }
+    ctx.restore();
   }
-  ctx.putImageData(pixels, 0, 0);
+  ctx.restore();
+  const grain=document.createElement('canvas');
+  grain.width=grain.height=128;
+  const pen=grain.getContext('2d'),pixels=pen.createImageData(128,128);
+  for(let i=0;i<pixels.data.length;i+=4){
+    pixels.data[i]=pixels.data[i+1]=pixels.data[i+2]=rand()*255;
+    pixels.data[i+3]=21;
+  }
+  pen.putImageData(pixels,0,0);
+  ctx.fillStyle=ctx.createPattern(grain,'repeat');ctx.fillRect(0,0,1024,512);
   const tex = new THREE.CanvasTexture(canvas);
-  tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+  tex.anisotropy=4;
+  tex.wrapT = THREE.RepeatWrapping;
   return tex;
 }
 
@@ -214,7 +248,7 @@ export function createCity(scene) {
     face([A,B,C,D],color,hi); face([e,c,b,a],color,.58);
   }
   // Revolve [elevation, radius, tint, lower AO, upper AO] around the tower.
-  function profile(x,z,n,rows) {
+  function profile(x,z,n,rows,tiles=false) {
     const step = TAU/n;
     const ring = ([y,r]) => Array.from({length:n},(_,i) => p(x+r*sin((i-.5)*step), y,z+r*cos((i-.5)*step)));
     let a = ring(rows[0]);
@@ -223,7 +257,8 @@ export function createCity(scene) {
       const b = ring(rows[k]);
       for (let i=0; i<n; i++) {
         const j = (i+1)%n;
-        face(r ? [a[i],a[j],b[j],b[i]] : [a[i],a[j],b[j]],c,lo,hi);
+        face(r ? [a[i],a[j],b[j],b[i]] : [a[i],a[j],b[j]],c,lo,hi,null,
+          tiles && (c===jade || c===cobalt || c===lapis));
       }
       a = b;
     }
@@ -283,14 +318,32 @@ export function createCity(scene) {
     }
     course.push([y+h*.69,r*.235,roof,.85,1.25],[y+h*.695,r*.257,gold],
       [y+h*.72,r*.219,gilt],[y+h*.875,r*.076,roof],[y+h*.895,r*.116,gold],[y+h*.923,r*.08,gilt],[y+h,0,gold]);
-    profile(x,z,n,course);
+    profile(x,z,n,course,true);
     if (!major) return;
     for(let i=0; i<n; i++) {
       const a = TAU*(i-.5)/n;
       const at = (theta,d,k) => p(x+sin(theta)*r*d,y+k*h,z+cos(theta)*r*d);
-      const da = .021;
+      const da = .034;
       face([at(a-da,.758,.21),at(a+da,.758,.21),at(a+da*2,.09,.875),at(a-da*2,.09,.875)],
-        i%2 ? jade : gilt, .75,1.2);
+        i%2 ? gold : gilt, .79,1.47);
+      if(r>3.1 && z < -1) {
+        const heading=i*TAU/n;
+        const point=(s,t,relief=0)=>{
+          const radius=r*(.958-1.04*t)*cos(PI/n)+relief;
+          return p(x+sin(heading)*radius+cos(heading)*s*r,y+t*h,
+            z+cos(heading)*radius-sin(heading)*s*r);
+        };
+        const width=1.39/n;
+        // A pair of folded gold leaves surrounds the enamel on each facet.
+        for(const sign of [-1,1]) {
+          const e=width*sign;
+          face([point(0,.184,.12),point(e,.324,.1),point(0,.678,.08)],gold,.93,1.35);
+          face([point(0,.236,.14),point(e*.77,.328,.135),point(0,.555,.145)],enamel,.62,1.56);
+          face([point(0,.255,.16),point(e*.48,.34,.16),point(0,.452,.18)],verdigris,1.33,.71);
+        }
+        panes.face([point(0,.271,.19),point(width*.24,.333,.19),point(0,.417,.21),point(-width*.24,.333,.19)],
+          i%2?lamp:glass,1.45,1.61,[.5,.2,.81,.5,.5,.85,.19,.5]);
+      }
       if(i%2===0) {
         const xx=x+r*.93*sin(a), zz=z+r*.93*cos(a);
         const length=r>5.1 ? .41 : .32;
@@ -322,6 +375,23 @@ export function createCity(scene) {
       const width = r*(n===8 ? .332 : .232);
       const tall = Math.min(h*.295,width*4.4);
       const enriched=detail>0 && cos(a)>-.54;
+      if(detail && z<0) {
+        const tangent=r*sin(PI/n);
+        const at=(u,k,d)=>p(x+sin(a)*d*r+cos(a)*u*tangent,
+          h+k*r,z+cos(a)*d*r-sin(a)*u*tangent);
+        const out=1.12*cos(PI/n);
+        // Frieze and corbels sit above the lancets and below the slate roof.
+        face([at(-1,-.155,out+.01),at(1,-.155,out+.01),at(1,-.019,out+.01),at(-1,-.019,out+.01)],
+          enamel,.7,1.2);
+        for(const s of [-1,1]){
+          face([at(0,-.301,out+.048),at(s*.94,-.06,out+.025),at(s*.86,-.022,out+.024),at(0,-.195,out+.04)],
+            s>0 ? gold : gilt,.8,1.32);
+          face([at(0,-.37,out+.047),at(s*.26,-.167,out+.052),at(0,-.023,out+.054)],
+            s>0 ? bronze : gold,.79,1.44);
+        }
+        panes.face([at(0,-.25,out+.064),at(.127,-.152,out+.064),at(0,-.078,out+.064),at(-.127,-.152,out+.064)],
+          lamp,1.36,1.02,[.5,.12,.86,.5,.5,.9,.14,.5]);
+      }
       lancet(x+sin(a)*distance*.91,z+cos(a)*distance*.91,a,crown-tall-r*.16,
         width,tall,i%3===1 ? lamp : glass,enriched);
       if (detail && !(i===0 && (detail===1 || r > 6))) {
@@ -433,12 +503,20 @@ export function createCity(scene) {
         face([point(i,0,s*off),point(i+1,0,s*off),g,f],tile,.61,1.1);
         face([point(i,.07,s*(off+.014)),point(i+1,.07,s*(off+.014)),
           point(i+1,.15,s*(off+.014)),point(i,.15,s*(off+.014))],gold);
+        if(grand){
+          const edge=(k,d,h)=>point(k,d,s*(off+h));
+          face([edge(i,.16,.031),edge(i+1,.16,.031),edge(i+1,.52,.032),edge(i,.52,.032)],enamel,.68,1.13);
+          face([edge(i,.49,.04),edge(i+1,.49,.04),edge(i+1,.65,.13),edge(i,.65,.13)],gilt,.86,1.34);
+          face([edge(i,.65,.13),edge(i+1,.65,.13),edge(i+1,.73,.015),edge(i,.73,.015)],bronze);
+          if(i%2===0)panes.face([edge(i,.34,.061),edge(i+.5,.18,.061),edge(i+1,.34,.061),edge(i+.5,.47,.061)],
+            glass,1.14,1.63,[.06,.5,.5,.17,.94,.5,.5,.83]);
+        }
       }
       face([point(i,0,-off),point(i+1,0,-off),point(i+1,0,off),point(i,0,off)],shade,.67,.53);
     }
     box(x,deck,z,w+.92,.26,depth+.75,pearl);
     box(x,deck+.26,z,w+.73,.13,depth+.6,gold);
-    box(x,deck+.39,z,w+.46,.67,depth+.3,stone,.59,.97);
+    box(x,deck+.39,z,w+.46,.67,depth+.3,grand?enamel:stone,.59,.97);
     box(x,deck+1.06,z,w+.78,.125,depth+.52,pearl);
     for (let j=0; j<=Math.floor(w/2);j++) {
       const xx = x-w*.5+j*w/Math.floor(w/2);
@@ -451,6 +529,12 @@ export function createCity(scene) {
         const front = z+s*(depth*.5+.37);
         for(const side of [-1,1]) {
           const d=side*w;
+          const crest=(u,k,h)=>p(x+side*u,y+k,front+s*h);
+          for(let j=0;j<3;j++){
+            const top=.09+j*.24,far=3.16-j*.57;
+            face([crest(.43,-.09,.043),crest(far,top,.024),crest(far+.36,top+.26,.024),
+              crest(.83,.24,.057)],j%2?gilt:gold,.67,1.45);
+          }
           tracery(x+d*.362,z+s*(depth*.5+.035),deck-1.56,.72,s);
           for(let j=0;j<4;j++) {
             const centre=x+d*(.155+.092*j);
@@ -464,8 +548,10 @@ export function createCity(scene) {
         const star = (angle,r,d=0) => p(x+r*sin(angle),y+r*cos(angle),front+s*d);
         for (let i=0;i<24;i++) {
           const u = TAU*i/24, v = TAU*(i+1)/24;
-          face([star(u,1.15),star(v,1.15),star(v,1.36),star(u,1.36)],gold);
-          face([star(u,1.15),star(v,1.15),star(0,0)],cobalt);
+          face([star(u,1.15,.084),star(v,1.15,.084),star(v,1.36,.16),star(u,1.36,.16)],gold);
+          face([star(u,1.36,.16),star(v,1.36,.16),star(v,1.47,-.064),star(u,1.47,-.064)],bronze);
+          face([star(u,1.15,.084),star(v,1.15,.084),star(0,0,.066)],enamel);
+          face([star(u,.82,.092),star(v,.82,.092),star((u+v)/2,1.13,.139)],gilt,1,1.48);
         }
         for (let i=0; i<8; i++) {
           const u = i*PI/4;
@@ -482,6 +568,19 @@ export function createCity(scene) {
 
   frame(0,-52);
   tower(0,-1.5,6.05,29.5,15,2);
+  // Raised aureole framing the high central light.
+  for(const s of [-1,1]){
+    const q=(x,y,z)=>p(s*x,y,z);
+    face([q(.95,19.37,4.09),q(1.43,19.76,4.24),q(1.43,24.71,4.24),q(.95,24.12,4.09)],enamel,.68,1.51);
+    face([q(1.43,19.76,4.24),q(1.66,19.81,4.14),q(1.66,24.78,4.14),q(1.43,24.71,4.24)],gilt,.71,1.54);
+    face([q(.95,24.12,4.09),q(1.43,24.71,4.24),q(0,27.29,4.48),q(0,26.67,4.08)],gold,.84,1.56);
+    face([q(1.43,24.71,4.24),q(1.66,24.78,4.14),q(0,27.29,4.48)],bronze);
+    for(let j=0;j<4;j++){
+      const y=20.03+j*1.13;
+      panes.face([q(1.22,y,4.31),q(1.4,y+.5,4.31),q(1.22,y+.96,4.31),q(1.04,y+.5,4.31)],
+        j%2?lamp:glass,1.03,1.23,[.5,.12,.81,.5,.5,.88,.19,.5]);
+    }
+  }
   // The sealed solar vault terminates the main avenue.
   for (const s of [-1,1]) {
     const x=s*2.51;
@@ -605,7 +704,8 @@ export function createCity(scene) {
   const flags = new THREE.Mesh(fabric,new THREE.MeshBasicMaterial({map:standardMap(),side:THREE.DoubleSide}));
   root.add(flags);
   function update(t,dt,night=0) {
-    glassMaterial.color.setRGB(.74+1.57*night,.79+1.08*night,.91+.38*night);
+    const gleam=night*(1+.039*sin(t*1.3)+.015*cos(t*2.51));
+    glassMaterial.color.setRGB(.84+1.64*gleam,.89+1.16*gleam,.99+.52*gleam);
     flags.material.color.setRGB(1-.38*night,1-.45*night,1-.27*night);
     for(let k=0;k<textiles.length;k++) {
       const f=textiles[k];

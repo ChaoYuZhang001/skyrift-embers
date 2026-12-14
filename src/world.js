@@ -1,4 +1,6 @@
 import * as T from 'three'
+import {createWeather} from './weather.js'
+import {grove} from './grove.js'
 const {sin,cos,PI,hypot}=Math,TAU=PI*2
 export const lands=[[0,0,62],[-112,0,36],[112,0,36],[0,112,36]]
 export function onLand(x,z){
@@ -25,10 +27,10 @@ export function world(scene,lightweight){
     return tex
   }
   const sky=new T.Mesh(new T.SphereGeometry(460,42,22),new T.ShaderMaterial({
-    uniforms:{skyTime:{value:0},noiseT:{value:noiseMap(128)},skyPhase:{value:new T.Vector2()},sunDir:{value:new T.Vector3()}},side:T.BackSide,depthWrite:false,
+    uniforms:{shower:{value:0},skyTime:{value:0},noiseT:{value:noiseMap(128)},skyPhase:{value:new T.Vector2()},sunDir:{value:new T.Vector3()}},side:T.BackSide,depthWrite:false,
     vertexShader:`varying vec3 ray;
       void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`uniform float skyTime;uniform sampler2D noiseT;uniform vec2 skyPhase;uniform vec3 sunDir;varying vec3 ray;
+    fragmentShader:`uniform float skyTime,shower;uniform sampler2D noiseT;uniform vec2 skyPhase;uniform vec3 sunDir;varying vec3 ray;
       float n(vec2 p){return texture2D(noiseT,p/128.).r;}
       float cloud(vec2 p){
         mat2 m=mat2(1.76,1.02,-1.02,1.76);
@@ -91,6 +93,13 @@ export function world(scene,lightweight){
             col=mix(col,rock,edge*mist*(.67+.15*layer)*(1.-smoothstep(.305,.36,abs(d.y))));
           }
         }
+        if(shower>.001){
+          vec3 low=mix(vec3(.44,.59,.72),vec3(.92,.48,.25),dusk);
+          vec3 high=mix(vec3(.06,.135,.25),vec3(.089,.073,.17),dusk);
+          vec3 bank=mix(low,high,smoothstep(.005,.43,h+(f-.48)*.47));
+          bank=mix(bank,vec3(.03,.055,.123)*(1.3-h),night);
+          col=mix(col,bank*clamp(.95+2.3*(ff-f),.58,1.3),shower*.81);
+        }
         gl_FragColor=vec4(col,1.);
         #include <colorspace_fragment>
       }`
@@ -106,6 +115,7 @@ export function world(scene,lightweight){
   scene.add(light,light.target,ambient)
   let fill=new T.DirectionalLight(0xb5e2ff,.65);fill.position.set(-10,10,22);scene.add(fill)
   scene.fog=new T.FogExp2(0xb3ddf2,.0082)
+  const weather=createWeather(scene,sky,lightweight)
   const batches=new Map(),dummy=new T.Object3D(),rgb=new T.Color(),obs=[]
   const basic=new T.MeshLambertMaterial({flatShading:true}),solid=new T.MeshBasicMaterial()
   const block=new T.BoxGeometry(),rod=new T.CylinderGeometry(.72,1,1,7),stone=new T.DodecahedronGeometry(1),cone=new T.ConeGeometry(1,1,9)
@@ -182,6 +192,7 @@ export function world(scene,lightweight){
     const mat=map===pathMap?new T.MeshStandardMaterial({color:colour,map,bumpMap:relief,bumpScale:.026,roughness:.58}):new T.MeshLambertMaterial({color:colour,map})
     const tile=add(g,mat,x,y,z)
     tile.rotation.x=-PI/2
+    if(map===pathMap)weather.pave(tile)
   }
   function disk(x,z,y,a,b,col,n=96){
     const shape=add(new T.RingGeometry(a,b,n),new T.MeshLambertMaterial({color:col,side:T.DoubleSide}),x,y,z)
@@ -271,7 +282,9 @@ export function world(scene,lightweight){
     `)
   }
   const sheet=new T.PlaneGeometry(),wood=0x664638
+  const trees=[]
   function tree(x,z,h,kind=0){
+    trees.push({x,z,h,kind})
     const colors=[[0xff9a16,0xffbc18,0xf47b10,0xffdc38],[0x52ae86,0x8ac245,0xb2d54c],[0xf1958d,0xffaea7,0xf98f68],[0xb64254,0xee6430,0xcf5652]][kind]
     const base=[x+.05*h,h*.38,z+.025*h]
     connect([x,0,z],base,h*.055,wood)
@@ -297,6 +310,7 @@ export function world(scene,lightweight){
     for(let j=0;j<8;j++) tree(s*(88+rand()*45),(j%2?1:-1)*(12+rand()*11),6+rand()*6,s===1?2:1)
     for(let j=0;j<5;j++)tree(s*(13+rand()*9),90+rand()*45,9+rand()*4,3)
   }
+  grove(scene,trees,wind,lightweight)
   const lamps=[]
   // Gold lantern posts define the route at ground level.
   for(let s of [-1,1])for(let j of [-26,-14,11,21,32,45,58]){
@@ -403,7 +417,9 @@ export function world(scene,lightweight){
   const direction=new T.Vector3()
   const dayTime={dawn:.14,dusk:.448,night:.7}
   const anchor=new T.Vector3(),sunset=new T.Color(0xff9670),embers=new T.Color(0x9c3857)
-  return {obs,light,get night(){return skyU.skyPhase.value.y},update(t,player,camera,period='auto',ground=0,eclipse=0){
+  const overcast=new T.Color(0xb5cef2),mist=new T.Color(0x8599b2)
+  return {obs,light,weather,get night(){return skyU.skyPhase.value.y},update(t,player,camera,period='auto',ground=0,eclipse=0,climate='auto'){
+    const rain=weather.update(t,climate)
     wind.value=t
     sky.position.copy(camera.position);sky.material.uniforms.skyTime.value=t
     const x=Math.round(player.x/5)*5,z=Math.round(player.z/5)*5
@@ -411,7 +427,7 @@ export function world(scene,lightweight){
     const elevation=sin(phase*TAU)
     const night=Math.max(.82*eclipse,1-smooth(elevation,-.34,.18))
     const dusk=Math.max(eclipse,1-smooth(Math.abs(elevation),.33,.79))
-    const lampsOn=Math.min(1,night+dusk*.45)
+    const lampsOn=Math.min(1,night+dusk*.45+rain*.66)
     targets.forEach((out,i)=>out.copy(palettes[i][0]).lerp(palettes[i][1],dusk).lerp(palettes[i][2],night))
     if(eclipse){
       light.color.lerp(sunset,eclipse*.86)
@@ -420,11 +436,17 @@ export function world(scene,lightweight){
     light.intensity=3.35-1.93*night-.41*dusk+.73*eclipse
     ambient.intensity=1.24-.49*night-.29*dusk*(1-night)
     fill.intensity=.65-.22*night
+    if(rain>0){
+      light.color.lerp(overcast,.46*rain)
+      light.intensity*=1-.46*rain
+      ambient.color.lerp(overcast,.38*rain*(1-night))
+      scene.fog.color.lerp(mist,.55*rain*(1-night))
+    }
     direction.set(1.15*cos(phase*TAU),.15+Math.abs(elevation)*.82,-.48)
     skyU.sunDir.value.copy(direction)
     skyU.skyPhase.value.set(dusk,night)
     direction.y=Math.max(.38,direction.y)
-    scene.fog.density=.0082-.0037*smooth(player.y,4,42)
+    scene.fog.density=.0064+.003*rain-.0019*smooth(player.y,4,42)
     const y=Math.round(player.y/5)*5
     light.position.copy(direction.normalize().multiplyScalar(83)).add(anchor.set(x,y,z))
     light.target.position.set(x,y,z)

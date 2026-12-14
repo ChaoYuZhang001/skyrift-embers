@@ -59,7 +59,10 @@ if(duel){
  $('transfer').hidden=true
  $('back').lastChild.textContent='退出试炼'
 }
-const options=Object.assign({quality:'auto',sound:true,sensitivity:1,period:'auto'},get('skyrift.options'))
+const options=Object.assign({quality:'auto',sound:true,sensitivity:1,period:'auto',weather:'auto'},get('skyrift.options'))
+let linkPeriod=location.hash==='#rain'?'dusk':null,linkWeather=linkPeriod?'rain':null
+const period=()=>linkPeriod??options.period
+const weather=()=>linkWeather??options.weather
 const sound=createSound(),narration=createNarration()
 function audio(){
  sound.setEnabled(options.sound)
@@ -379,7 +382,8 @@ function menu(id=''){
    $('voice').checked=!!options.voice
    $('voice').disabled=!narration.available
    $('voiceLabel').textContent=narration.available?'本机中文朗读':'本机中文朗读不可用'
-   $('period').value=options.period
+   $('period').value=period()
+   $('weather').value=weather()
    $('storage').hidden=true;$('quality').value=options.quality;$('sensitivity').value=options.sensitivity
  }
 }
@@ -455,10 +459,12 @@ for(const k of ['autoStory','voice'])$(k).onchange=e=>{
  options[k]=e.target.checked;set(options,'skyrift.options')
 }
 $('quality').onchange=e=>{options.quality=e.target.value;set(options,'skyrift.options');resize()}
-$('period').onchange=e=>{
- options.period=e.target.value
+for(const k of ['period','weather'])$(k).onchange=e=>{
+ if(k==='period')linkPeriod=null
+ else linkWeather=null
+ options[k]=e.target.value
  set(options,'skyrift.options')
- terrain.update(elapsed,p,camera,options.period)
+ terrain.update(elapsed,p,camera,period(),platform(p.x,p.z),eclipse,weather())
 }
 $('sensitivity').oninput=e=>{options.sensitivity=Number(e.target.value);set(options,'skyrift.options')}
 $('screen').onclick=async()=>{
@@ -538,6 +544,13 @@ $('declineSave').onclick=()=>menu()
 function readLink(){
  if(duel){if(location.hash!=='#dusk')location.reload();return}
  if(location.hash==='#dusk'){save();location.reload();return}
+ if(location.hash==='#rain'){
+   history.replaceState(null,'',location.pathname+location.search)
+   linkPeriod='dusk';linkWeather='rain'
+   if(panel==='settings'){$('period').value=period();$('weather').value=weather()}
+   terrain.update(elapsed,p,camera,period(),platform(p.x,p.z),eclipse,weather())
+   return
+ }
  if(location.hash==='#memory'){
    history.replaceState(null,'',location.pathname+location.search)
    replay()
@@ -788,7 +801,7 @@ function simulate(dt){
      walk(-sin(travel)*distance,-cos(travel)*distance)
      player.rotation.y=turn(player.rotation.y,travel,1-Math.exp(-dt*15))
    }
-   if(speed>.4&&!fall&&elapsed-lastStep>.305){play('step');lastStep=elapsed}
+   if(speed>.4&&!fall&&elapsed-lastStep>.305){play('step');if(!indoors)terrain.weather.footprint(p,elapsed,player.rotation.y);lastStep=elapsed}
  }
  if(fall){fall+=dt/.81;if(fall>=1){fall=0;play('land')}}
  p.y=fly.height+6.3*fall*(1-fall)
@@ -983,7 +996,7 @@ function frame(now){
    if(cut?.replay){
      cameraFrame(dt)
      sound.update(dt,2,false,0,0)
-     terrain.update(elapsed,p,camera,options.period,platform(p.x,p.z))
+     terrain.update(elapsed,p,camera,period(),platform(p.x,p.z),0,'clear')
    }else{
      if(!cut&&!panel)simulate(dt)
      else if(!indoors&&!panel)game.act(cut,elapsed,dt,player)
@@ -1001,7 +1014,7 @@ function frame(now){
        if(dark&&!raging)play('omen')
        raging=dark
        eclipse=clamp(eclipse+(dark?dt*.88:-dt*.61),0,1)
-       terrain.update(elapsed,p,camera,options.period,platform(p.x,p.z),eclipse)
+       terrain.update(elapsed,p,camera,period(),platform(p.x,p.z),eclipse,weather())
        landscape??=highlands(scene,islands)
        landscape(elapsed,fly.stars,p)
        sanctuaries(elapsed,terrain.night,cut?.title?.includes('弥拉')?null:p)
@@ -1009,7 +1022,7 @@ function frame(now){
        skyGuide()
      }
      if(!cut&&!panel&&now-lastHud>48){hud();lastHud=now}
-     sound.update(dt,indoors?8:fly.flying?7:fly.height?4+summit(p.x,p.z).id:zone(p.x,p.z),!!s.enemy,fly.glide,min(1,(current?.active?current.speed:fly.speed)/29))
+     sound.update(dt,indoors?8:fly.flying?7:fly.height?4+summit(p.x,p.z).id:zone(p.x,p.z),!!s.enemy,fly.glide,min(1,(current?.active?current.speed:fly.speed)/29),indoors?0:terrain.weather.rain)
      if(elapsed-lastSave>4){save();lastSave=elapsed}
    }
  }
@@ -1017,6 +1030,7 @@ function frame(now){
  if(!loaded)performance.mark('first-submit')
  const memory=cinema?.memory
  const inside=indoors&&!cut?.replay
+ if(!inside&&!memory)terrain.weather.reflect(renderer,camera,options.quality,!!s.enemy||!!cut?.replay)
  renderFrame(options.quality,memory?.23:inside?.51:terrain.night,cut?camera.position.distanceTo(look):0,memory||(inside?hall.scene:scene))
  if(!loaded){
    loaded=true;$('intro').hidden=true;$('ui').hidden=false;hud()

@@ -28,7 +28,7 @@ export function createSound() {
   let ctx, master, music, effects, noise, bowed, reed, brass, organ, choir
   let enabled = true, paused = false, attempted = false, sleepTimer
   let island = 0, danger = false, pulse = 0, next = 0, variation = 0
-  let air, harmony
+  let air, harmony, shower
   const last = Object.create(null)
 
   function gain(target, amount) {
@@ -89,6 +89,7 @@ export function createSound() {
     if (live) {
       if (ctx.state !== 'running') ctx.resume().catch(() => {})
     } else {
+      stopShower(ctx.currentTime, 0.075)
       sleepTimer = setTimeout(() => {
         if (paused || !enabled) ctx.suspend().catch(() => {})
       }, 90)
@@ -219,6 +220,54 @@ export function createSound() {
     air.out.gain.setTargetAtTime(flight * (0.058 + 0.097 * speed) * drift, now, 0.095)
   }
 
+  function stopShower(now, fade = 0.24) {
+    if (!shower) return
+    shower.bus.gain.setTargetAtTime(0, now, fade / 6)
+    for (const source of shower.sources) source.stop(now + fade)
+    shower = null
+  }
+
+  function rainfall(now, amount) {
+    if (!(amount > 0.001)) return stopShower(now)
+    if (!shower) {
+      // Independent offsets and playback rates keep the distant rain diffuse.
+      const bus = gain(master, 0)
+      const sources = [-1, 1].map(side => {
+        const source = ctx.createBufferSource()
+        source.buffer = noise
+        source.loop = true
+        source.playbackRate.value = 0.91 + side * 0.073
+        const filter = ctx.createBiquadFilter()
+        filter.type = 'bandpass'
+        filter.frequency.value = 1840 + side * 270
+        filter.Q.value = 0.63
+        source.connect(filter)
+        if (ctx.createStereoPanner) {
+          const pan = ctx.createStereoPanner()
+          pan.pan.value = side * 0.73
+          filter.connect(pan)
+          pan.connect(bus)
+        } else filter.connect(bus)
+        source.start(now, Math.random() * 1.8)
+        return source
+      })
+      shower = { bus, sources, refresh: 0, drop: now }
+    }
+    if (now >= shower.refresh) {
+      const gust = 1 + 0.08 * Math.sin(now * 1.12) + 0.045 * Math.sin(now * 3.1)
+      shower.bus.gain.setTargetAtTime(0.092 * amount * gust, now, 0.115)
+      shower.refresh = now + 0.085
+    }
+    // Only schedule the next splash. A stalled frame should never produce a burst.
+    if (now >= shower.drop) {
+      const side = Math.random() * 1.8 - 0.9
+      const pitch = 1100 + Math.random() * 4300
+      wind(shower.bus, now, pitch, pitch * 0.57, 0.7 + Math.random(), 0.05 + Math.random() * 0.06, 0.002, side, 2.4)
+      if (pitch < 2100) note(shower.bus, now + 0.003, pitch * 0.54, 0.23, 0.074, 'sine', 0.002, side, pitch * 0.88)
+      shower.drop = now + (0.32 + Math.random() * 1.36) / (3 + 12 * amount)
+    }
+  }
+
   function cathedral(time, eighth, bar, index, chord, part) {
     const duration = eighth * 8
     if (index === 0) {
@@ -300,13 +349,14 @@ export function createSound() {
   }
 
   // Follow the audio clock. A slow render frame must never replay a backlog of notes.
-  function update(dt, zone, battle, flight = 0, speed = 0) {
+  function update(dt, zone, battle, flight = 0, speed = 0, rain = 0) {
     if (zone === 8 && (island !== 8 || Boolean(battle) !== danger)) pulse = 0
     island = score[zone] ? zone : 0
     danger = Boolean(battle)
     if (!ctx || paused || !enabled || ctx.state !== 'running') return
     const now = ctx.currentTime
     if (air || flight > 0.001) slipstream(now, flight, speed)
+    if (shower || rain > 0.001) rainfall(now, Math.min(1, rain))
     if (next < now) next = now + 0.012
     if (next < now + 0.14) {
       const area = island === 8 && danger ? guardian : score[island]
