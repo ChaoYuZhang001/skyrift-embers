@@ -1,6 +1,6 @@
 # 天穹余烬 · Skyrift Embers
 
-[在线游玩](https://chaoyuzhang001.github.io/skyrift-embers/) · [追踪烬光圣堂](https://chaoyuzhang001.github.io/skyrift-embers/#palace) · [前往果摊](https://chaoyuzhang001.github.io/skyrift-embers/#market) · [追逐星鳐](https://chaoyuzhang001.github.io/skyrift-embers/#wind) · [窗台上的海螺](https://chaoyuzhang001.github.io/skyrift-embers/#memory) · [沉钟试炼](https://chaoyuzhang001.github.io/skyrift-embers/#dusk) · [雨中暮色](https://chaoyuzhang001.github.io/skyrift-embers/#rain) · v0.10.0
+[在线游玩](https://chaoyuzhang001.github.io/skyrift-embers/) · [追踪烬光圣堂](https://chaoyuzhang001.github.io/skyrift-embers/#palace) · [前往果摊](https://chaoyuzhang001.github.io/skyrift-embers/#market) · [追逐星鳐](https://chaoyuzhang001.github.io/skyrift-embers/#wind) · [窗台上的海螺](https://chaoyuzhang001.github.io/skyrift-embers/#memory) · [沉钟试炼](https://chaoyuzhang001.github.io/skyrift-embers/#dusk) · [雨中暮色](https://chaoyuzhang001.github.io/skyrift-embers/#rain) · [晨曦杯](https://chaoyuzhang001.github.io/skyrift-embers/#regatta) · v0.11.0
 
 一款在浏览器中实时渲染的原创第三人称动作 RPG。打开 [docs/index.html](docs/index.html) 即可从晨曦城开始游戏。需要支持 WebGL 2 的浏览器。音乐在首次操作后播放。
 
@@ -16,6 +16,14 @@
 「设置」中可以开启剧情自动播放和本机中文朗读。朗读只选择本机可用的简体中文合成语音，设备没有合适语音时使用字幕。弥拉、阿洛与洛莎的眼神、表情和口型跟随台词节奏，支持词边界事件的系统语音会校正时间。切换台词或跳过时停止朗读。
 
 击退镜汐庭的敌人后，可以看到父亲把海螺放上家书。窗台、手指、海面和螺壳均为实时三维场景，随剧情首次创建。通过「旅途记录」里的「窗台上的海螺」或直达链接也能单独回放，播放期间暂停本地旅程。轻触字幕或按回车继续，按 Esc 跳过。回放会自动走完两句对白，不会解锁章节或奖励。
+
+## 晨曦杯
+
+打开[晨曦杯](https://chaoyuzhang001.github.io/skyrift-embers/#regatta)或在旅途记录选择「天际竞速」。环岛气流提供前进动力。用 WASD、方向键、触屏摇杆或手柄左摇杆调整左右和高度。向上爬升，向下俯冲。箭头指向下一道门的中心，对准时变为青圈。靠内侧飞能缩短航程，连续大幅转向会损失速度。
+
+- 点「起飞」、按回车或手柄 A 起步。飞行中按空格、Shift、A 或点风纹冲刺。Esc 或手柄 B 暂停，回车或 A 继续。按 R 或手柄 X 重开。点房屋图标回到本机旅程。
+- 全程 16 道门。穿过外圈内侧补充 22% 冲刺能量，命中环心补充 65%。漏过一门加时 2.5 秒。计入罚时后，31 秒内穿完全部航标获得金翼，39 秒内穿过至少 13 道门获得银翼，穿过至少 9 道门获得铜翼。
+- 本机按总时间保留最佳路线和各门分段。再次起飞可与上次最佳飞行残影同场，路线接近时残影淡出。记录独立于冒险存档，不随接续码迁移。比赛期间不改变主线和成长。
 
 ## 沉钟试炼
 
@@ -93,6 +101,8 @@ npm ci
 npm run build
 npm test
 node test/visual.mjs
+node test/regatta.mjs
+node test/regatta-pad.mjs
 node test/current.mjs
 node test/startup.mjs
 node test/gamepad.mjs

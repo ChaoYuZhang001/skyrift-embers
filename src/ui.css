@@ -266,3 +266,84 @@ textarea{width:100%;user-select:text;font-size:12px;resize:vertical;margin-top:1
  #ui.duskFight #toast{top:55%}
  #ui.duskFight:not(.duel) #enemy.dusk>span::before,#ui.duskFight:not(.duel) #enemy.dusk>span::after{margin:0 4px}
 }
+#raceEvent{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:18px 0 2px;border-top:1px solid #f2d9a443}
+#raceEvent b{color:#98f9e0}
+#raceEvent small{display:block;margin-top:4px;color:#d4dfea}
+#regatta{position:fixed;inset:0;text-shadow:0 1px 3px #031127,0 0 6px #03112788;font-variant-numeric:tabular-nums;pointer-events:none;background:linear-gradient(#12203b7a,transparent 21%,transparent 74%,#09263763);--top:max(24px,env(safe-area-inset-top));--foot:max(42px,env(safe-area-inset-bottom))}
+#raceButtons,#raceHeading,#raceClock,#raceGauge,#raceCompass,#raceCall,#raceGo,#raceBoost,#raceFinish{position:absolute}
+#raceButtons{right:var(--pad);top:var(--top);display:flex;gap:7px}
+#raceButtons button{width:40px;height:40px;filter:drop-shadow(0 1px 3px #001526)}
+#raceHeading{top:var(--top);left:var(--pad)}
+#raceName,#raceScore{display:flex;gap:10px;align-items:center;font:700 22px var(--serif)}
+#raceCount{font:600 17px 'Segoe UI';color:#fff1ba}
+#lapGates{display:flex;gap:5px;margin-top:12px}
+#lapGates i{display:block;transform:rotate(45deg);width:7px;height:7px;background:#0a2c45a8;box-shadow:0 0 0 1px #fdeacba1}
+#lapGates .heart{background:#73fef2;box-shadow:0 0 6px #7dfbf5}
+#lapGates .edge{background:#ffdb75}
+#lapGates .miss{background:#ff7663}
+#raceClock,#raceCompass,#raceGauge,#raceCall,#raceGo,#raceFinish{left:50%;transform:translateX(-50%);text-align:center}
+#raceClock{top:var(--top);white-space:nowrap}
+#raceScore{justify-content:center;font:italic 600 31px/1.12 Georgia}
+#raceBest{display:block;color:#fff1bb;margin:4px 0}
+#raceDelta{font-size:19px}
+#raceCompass{top:23%;display:flex;align-items:center;gap:8px;font-size:17px}
+#raceNeedle{width:16px;height:21px;display:block;background:#ffe390;clip-path:polygon(50% 0,100% 100%,50% 74%,0 100%)}
+#raceCompass.lined #raceNeedle{width:12px;height:12px;border-radius:50%;background:none;clip-path:none;border:3px solid #84fff3;box-shadow:0 0 5px #064689}
+#raceCall{top:30%;font:700 23px var(--serif);color:#ffe58d}
+#regatta .heart{color:#95fff5}
+#regatta .miss{color:#ffb9aa}
+#raceGauge{bottom:var(--foot)}
+#raceSpeed{font:italic bold 22px Georgia}
+#raceGauge section{margin-top:7px;width:180px;height:6px;background:#0d314e98;transform:skew(-30deg);box-shadow:0 0 0 1px #ffefbf8f}
+#raceEnergy{display:block;height:100%;background:linear-gradient(90deg,#21c8dc,#baffef);transform-origin:left;box-shadow:0 0 12px #86fff3}
+#raceGo{bottom:calc(var(--foot) + 68px);border:1px solid #ffe6aa;color:#fff6d9;font:bold 20px var(--serif);background:#14344bde;height:51px;min-width:161px;box-shadow:0 0 0 3px #1a334969,inset 0 0 17px #ffc26238}
+#raceGo:hover{background:#2a6075ed}
+#raceBoost{right:max(41px,env(safe-area-inset-right));bottom:var(--foot);border-radius:50%;width:79px;height:79px;border:2px solid #ffe9c7;background:#16374ba3;box-shadow:0 0 0 5px #06183362,0 0 0 6px #e7fcff87}
+#raceBoost svg{width:44px;height:44px}
+#raceBoost.full{box-shadow:0 0 0 4px #0e4966ad,0 0 0 6px #9ffff8,0 0 24px #9ffff8;background:#188896d1}
+#raceFinish{top:22%;width:100%;padding:15px;background:linear-gradient(90deg,transparent,#0a243dbc 40%,#0a243dbc 60%,transparent)}
+#raceFinish h2{color:#ffe1a0;font:bold 25px var(--serif);margin:0}
+#raceFinish b{font:italic bold 48px Georgia}
+#raceFinish p{margin:4px}
+#regatta[data-phase=end] :is(#raceCall,#raceClock,#raceGauge,#stick),#regatta[data-phase=pause] :is(#stick,#raceCall,#raceCompass){display:none}
+#regatta[data-phase=end] #raceGo{bottom:var(--foot)}
+#regatta:not([data-phase=flying]) #raceGauge{display:none}
+#regatta #raceGo:active{transform:translateX(-50%) scale(.96)}
+#regatta[data-phase=ready] #raceGo,#regatta[data-phase=pause] #raceGo{bottom:calc(var(--foot) + 4px)}
+#regatta #raceCompass,#regatta #raceCall{filter:drop-shadow(0 1px 3px #0f2b47)}
+@media(max-width:740px),(max-height:540px){
+ #regatta{--top:max(15px,env(safe-area-inset-top));--foot:max(23px,env(safe-area-inset-bottom));--pad:max(16px,env(safe-area-inset-left))}
+ #raceButtons{right:max(10px,env(safe-area-inset-right));gap:2px}
+ #raceButtons button{width:34px;height:36px}
+ #raceName{font-size:16px;gap:5px}
+ #raceName svg,#raceScore svg{display:none}
+ #raceCount,#raceCompass{font-size:14px}
+ #lapGates{gap:4px;margin-top:8px}
+ #lapGates i{width:5px;height:5px}
+ #raceScore{font-size:24px}
+ #raceCall{font-size:17px}
+ #raceGo{height:42px;min-width:130px;bottom:calc(var(--foot) + 51px);font-size:17px}
+ #raceBoost{width:62px;height:62px;right:max(26px,env(safe-area-inset-right));bottom:calc(var(--foot) + 17px)}
+ #raceGauge section{width:107px}
+ #raceSpeed{font-size:17px}
+ #raceFinish{padding:7px;top:20%}
+ #raceFinish h2{font-size:20px}
+ #raceFinish b{font-size:34px}
+}
+@media(max-width:580px){
+ #raceClock{left:var(--pad);top:calc(var(--top) + 43px);transform:none;text-align:left}
+ #raceScore{justify-content:start}
+ #raceGo{bottom:var(--foot)}
+ #raceGo:active{transform:translateX(-50%)}
+ #raceBoost{bottom:calc(var(--foot) + 57px)}
+ #regatta #stick{bottom:calc(var(--foot) + 44px)}
+ #raceFinish{top:28%}
+ #regatta #raceCompass{top:20%}
+ #regatta #raceCall{top:26%}
+}
+@media(max-height:540px){
+ #regatta #raceClock{left:var(--pad);top:calc(var(--top) + 48px);transform:none;text-align:left}
+ #raceScore{justify-content:start}
+ #raceCompass{top:14%}
+ #raceCall{top:23%}
+}

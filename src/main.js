@@ -5,6 +5,7 @@ import {createCitizens} from './citizens.js'
 import {createMarket} from './market.js'
 import {createChimes,arch,vendor,posts} from './chimes.js'
 import {createCurrent} from './current.js'
+import {regatta} from './regatta.js'
 import {createPad} from './pad.js'
 import {phrase} from './delivery.js'
 import {createNarration} from './narration.js'
@@ -105,6 +106,14 @@ performance.mark('compile-terrain')
 const city=createCity(scene),hero=createHero(),player=hero.root
 performance.mark('city-ready')
 scene.add(player)
+if(location.hash==='#regatta'){
+ renderer.setRenderTarget(null)
+ regatta({scene,camera,hero,terrain,renderFrame,options,sound,coarse,resize:()=>{
+   ratio=max(.75,ratio-.2);resize()
+ }})
+}else adventure()
+
+function adventure(){
 const walls=city.obstacles.concat(terrain.obs,[{x:3,z:8,r:.75},{x:-13,z:12,r:.75}])
 walls.push(...posts)
 let plan=planner(walls)
@@ -491,6 +500,7 @@ function retry(){
 }
 $('againDuel').onclick=retry
 $('enterDuel').onclick=()=>{location.hash='dusk'}
+$('enterRace').onclick=()=>{location.hash='regatta'}
 function tally(){
  const won=s.verdict==='victory'
  const best=get('skyrift.duel')
@@ -543,7 +553,7 @@ $('acceptSave').onclick=()=>{
 $('declineSave').onclick=()=>menu()
 function readLink(){
  if(duel){if(location.hash!=='#dusk')location.reload();return}
- if(location.hash==='#dusk'){save();location.reload();return}
+ if(location.hash==='#dusk'||location.hash==='#regatta'){save();location.reload();return}
  if(location.hash==='#rain'){
    history.replaceState(null,'',location.pathname+location.search)
    linkPeriod='dusk';linkWeather='rain'
@@ -1050,3 +1060,4 @@ function frame(now){
  requestAnimationFrame(frame)
 }
 frame(last)
+}

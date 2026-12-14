@@ -200,7 +200,7 @@ function fireCrown(b,r,c,rand) {
   }
 }
 
-function foliage(b,r,c,rand,index) {
+function foliage(b,r,c,rand,index,airborne) {
   for(let j=0;j<21;j++) {
     const a=tau*(j+rand()*.41)/21
     if(cos(a)>.81 || Math.abs(a-PI)<.23)continue
@@ -225,6 +225,7 @@ function foliage(b,r,c,rand,index) {
       }
     }
   }
+  if(airborne)return
   for(let i=0;i<1300;i++) {
     const a=rand()*tau,d=8.26+rand()*(r-9.22)
     const [x,,z]=polar(d,a)
@@ -349,7 +350,7 @@ function mechanism(root,c,spark) {
   }
 }
 
-export function highlands(scene,islands) {
+export function highlands(scene,islands,airborne=false) {
   const stone=new T.MeshLambertMaterial({side:T.DoubleSide,vertexColors:true})
   const spark=sparkTexture()
   const landmark=[observatory,iceSpines,fireCrown]
@@ -376,7 +377,7 @@ export function highlands(scene,islands) {
       const distance=hypot(x-player.x,y-player.y,z-player.z)
       island.visible=distance<340
       if(!island.visible)return
-      beacon.visible=distance>14
+      beacon.visible=!airborne&&distance>14
       beacon.material.color.setHex(on?enamel:c.accent)
       beacon.material.opacity=(on?.43:.79)*T.MathUtils.smoothstep(distance,14,43)
       beacon.scale.y=1+.039*sin(time*2)
@@ -385,7 +386,7 @@ export function highlands(scene,islands) {
       if(!detail.visible)return
       if(!animate) {
         const close=batch()
-        foliage(close,r,c,rand,i)
+        foliage(close,r,c,rand,i,airborne)
         dial(close,r,c)
         close.add(detail,stone,'Landing court',true)
         animate=mechanism(detail,c,spark)

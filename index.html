@@ -46,6 +46,17 @@ performance.mark('context-ready')
   <div id="altimeter" hidden><i data-i="flight"></i><span></span><em></em></div>
   <button data-action="interact" id="action" hidden><i data-i="interact"></i><span></span></button>
 </main>
+<div id="regatta" hidden>
+  <div id="raceButtons"><button id="raceExit" title="回到旅程" aria-label="回到旅程"></button><button id="racePause" title="暂停" aria-label="暂停"></button><button id="raceRetry" title="重新起飞" aria-label="重新起飞"></button></div>
+  <div id="raceHeading"><div id="raceName">晨曦杯 <b id="raceCount"></b></div><div id="lapGates"></div></div>
+  <div id="raceClock"><div id="raceScore"><b id="raceTime"></b></div><small id="raceBest"></small><strong id="raceDelta"></strong></div>
+  <div id="raceCompass"><i id="raceNeedle"></i><b id="raceNext"></b></div>
+  <div id="raceCall"></div>
+  <section id="raceFinish" hidden><h2 id="raceTitle"></h2><b id="raceResult"></b><p id="raceStats"></p><p id="raceFine"></p></section>
+  <button id="raceGo">起飞</button>
+  <button id="raceBoost" title="冲刺" aria-label="冲刺"></button>
+  <div id="raceGauge"><b id="raceSpeed"></b><section><i id="raceEnergy"></i></section></div>
+</div>
 <div id="toast" role="status"></div>
 <div id="story" hidden>
  <div id="melody" hidden>
@@ -68,7 +79,7 @@ performance.mark('context-ready')
       <div class="choices"><button data-i="sun">日轮</button><button data-i="moon">月轮</button><button data-i="star">星轮</button></div>
     </article>
     <article id="talents" hidden><div id="stat"></div><div id="traits"></div></article>
-    <article id="journal" hidden><h2></h2><p></p><ol></ol><div id="numbers"></div><div id="hallEvent"><div><b>烬光圣堂</b><small id="hallStatus"></small></div><button id="hallTrack" data-i="trace">追踪</button></div><div id="appleEvent"><div><b>苹果与风铃</b><small id="appleStatus"></small></div><button id="appleTrack" data-i="trace">追踪</button></div><div id="windEvent"><div><b>追逐星鳐</b><small id="windStatus"></small></div><button id="windTrack" data-i="flight">启程</button></div><div id="skyEvent"><div><b>云上星图</b><small id="skyStatus"></small></div><button id="skyTrack" data-i="flight">启程</button></div><div id="nightEvent"><div><b>归航灯</b><small id="nightStatus"></small></div><button id="nightTrack" data-i="trace">追踪</button></div><div id="duelEvent"><div><b>沉钟试炼</b><small>失声者 · 暮钟</small></div><button id="enterDuel" data-i="skill" title="独立试炼">挑战</button></div><div id="memoryEvent"><div><b>窗台上的海螺</b><small>镜汐庭 · 弥拉的回忆</small></div><button id="memoryTrack" data-i="again" title="重看镜汐庭回忆">回放</button></div></article>
+    <article id="journal" hidden><h2></h2><p></p><ol></ol><div id="numbers"></div><div id="hallEvent"><div><b>烬光圣堂</b><small id="hallStatus"></small></div><button id="hallTrack" data-i="trace">追踪</button></div><div id="appleEvent"><div><b>苹果与风铃</b><small id="appleStatus"></small></div><button id="appleTrack" data-i="trace">追踪</button></div><div id="windEvent"><div><b>追逐星鳐</b><small id="windStatus"></small></div><button id="windTrack" data-i="flight">启程</button></div><div id="skyEvent"><div><b>云上星图</b><small id="skyStatus"></small></div><button id="skyTrack" data-i="flight">启程</button></div><div id="nightEvent"><div><b>归航灯</b><small id="nightStatus"></small></div><button id="nightTrack" data-i="trace">追踪</button></div><div id="raceEvent"><div><b>天际竞速</b><small>晨曦杯 · 环岛十六门</small></div><button id="enterRace" data-i="flight">参赛</button></div><div id="duelEvent"><div><b>沉钟试炼</b><small>失声者 · 暮钟</small></div><button id="enterDuel" data-i="skill" title="独立试炼">挑战</button></div><div id="memoryEvent"><div><b>窗台上的海螺</b><small>镜汐庭 · 弥拉的回忆</small></div><button id="memoryTrack" data-i="again" title="重看镜汐庭回忆">回放</button></div></article>
     <article id="party" hidden></article>
     <article id="settings" hidden>
       <label>画面品质<select id="quality"><option value="auto">自适应</option><option value="high">精细</option><option value="speed">流畅</option></select></label>
