@@ -107,14 +107,14 @@ export function createOptics(renderer,scene,camera,coarse){
    renderer.setRenderTarget(destination)
    renderer.render(quad,lensCamera)
  }
- function render(quality,night,focus){
+ function render(quality,night,focus,world=scene){
    if(!supported||quality==='speed'){
      if(screen){
        screen.dispose();blurA.dispose();blurB.dispose()
        pass.dispose();composite.dispose();quad.geometry.dispose()
        screen=null
      }
-     renderer.render(scene,camera)
+     renderer.render(world,camera)
      return
    }
    if(!screen)init()
@@ -125,7 +125,7 @@ export function createOptics(renderer,scene,camera,coarse){
      for(const rt of [blurA,blurB])rt.setSize(Math.ceil(w/4),Math.ceil(h/4))
    }
    renderer.setRenderTarget(screen)
-   renderer.render(scene,camera)
+   renderer.render(world,camera)
    const blur=pass.uniforms
    blur.picture.value=screen.texture;blur.isolate.value=1
    blur.delta.value.set(1.4/blurA.width,0)

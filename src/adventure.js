@@ -437,7 +437,7 @@ export function createAdventure(scene, callbacks = {}, save) {
   function impact(player, skill) {
     const p = player.position, nearest = closest(p)
     const range = skill ? 9.6 : combo===2 ? 4.9 : 4.2
-    const power = (1+state.upgrades.power*.18)*(1+(state.level-1)*.052)
+    const power = (1+state.upgrades.power*.18)*(1+(state.level-1)*.052)*(state.blessed?1.1:1)
     const damage = Math.round((skill ? 73 : [22,27,41][combo])*power)
     if (nearest && distance(p, nearest.pos) < range+1) {
       player.rotation.y = Math.atan2(p.x-nearest.pos.x, p.z-nearest.pos.z)
@@ -769,5 +769,12 @@ export function createAdventure(scene, callbacks = {}, save) {
     if (dirty) { dirty = false; write() }
   }
   guide({x:0,z:22})
-  return { update, serialize, state, upgrade, act }
+  function clearCombat() {
+    state.hurt = state.skill = state.attack = state.skillCooldown = 0
+    state.enemy = null
+    invulnerable = comboTime = queue = dodgeTime = 0
+    combo = -1
+    attackPending = magicPending = false
+  }
+  return { update, serialize, state, upgrade, act, gain, clearCombat, createEffects: room => effects(room,art.unit) }
 }

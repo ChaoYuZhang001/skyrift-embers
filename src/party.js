@@ -400,7 +400,7 @@ export function createParty(scene, container, toast) {
       if (s.ready) transmit(s, latest)
     }
     if (s.ready && current === s) {
-      const paused = options.paused || options.busy || document.hidden
+      const paused = options.indoors || options.paused || options.busy || document.hidden
       s.duet.update(dt, t, pos, s.placed ? s.target : null, paused)
     }
     if (!s.placed || !remote) return

@@ -1,6 +1,6 @@
 # 天穹余烬 · Skyrift Embers
 
-[在线游玩](https://chaoyuzhang001.github.io/skyrift-embers/) · v0.4.0
+[在线游玩](https://chaoyuzhang001.github.io/skyrift-embers/) · [追踪烬光圣堂](https://chaoyuzhang001.github.io/skyrift-embers/#palace) · v0.5.0
 
 一款在浏览器中实时渲染的原创第三人称动作 RPG。打开 [docs/index.html](docs/index.html) 即可从晨曦城开始游戏。需要支持 WebGL 2 的浏览器。音乐在首次操作后播放。
 
@@ -13,6 +13,8 @@
 ## 旅程
 
 找到守钟人弥拉，沿西桥与东桥寻找失落的两段钟声，再到南方的沉钟殿挑战暮钟。完成主线后可以再次进入沉钟殿。另有六枚记忆碎片和邮差阿洛的限时送信挑战。
+
+在「旅途记录」追踪「烬光圣堂」，前往王宫北门。沿中殿依次用光刃、跳跃和星潮解开三道封印，再到祭坛唤醒逐日者。跳过扩散的光环，用星潮打断吟唱，首胜获得永久提升 10% 伤害的日冕祝福。可在祭坛发起重战。传送回城会保留封印和祝福，战斗中读档需要重新唤醒守卫。队友在室外可见你停留在门口，双星共鸣暂停。
 
 晨曦城的昼夜循环约为 11 分钟，也可以在「设置」的「天光」中切换到星夜。在旅途记录中追踪「归航灯」，依次点亮三盏灯即可获得跟随旅者的引路星。点灯进度和奖励都会写入存档。
 
@@ -56,6 +58,8 @@ node test/visual.mjs
 node test/optics.mjs
 node test/playthrough.mjs
 node test/flight.mjs
+node test/palace.mjs
+node test/second-chance.mjs
 node test/party.mjs
 node test/handoff.mjs
 node test/light.mjs
@@ -71,4 +75,4 @@ node test/perf.mjs
 - 接续测试从渲染结果识别二维码，在独立浏览器上下文验证拒绝、接收和重载。光照和夜间任务测试覆盖昼夜变化、事件进度和引路星跨端迁移。
 - 从文档导航开始计时，首帧提交后写入 world-rendered 标记，下一次动画帧回调写入 world-interactive 标记。后者仅作为启动指标，未测量真实输入延迟。
 
-当前为风格化原型。没有账号云存档、共享战斗服务器、城堡室内或完整配音。桌面 Chrome 模拟手机视口无法代表实际移动芯片的持续性能。
+当前为风格化原型。没有账号云存档、共享战斗服务器或完整配音。桌面 Chrome 模拟手机视口无法代表实际移动芯片的持续性能。

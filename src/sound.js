@@ -4,7 +4,8 @@ const chords = [
   [38, 57, 62, 65, 76], [34, 53, 60, 62, 69], [41, 57, 60, 67, 72],
   [36, 55, 62, 64, 69], [43, 58, 62, 65, 69], [33, 52, 55, 60, 64],
   [38, 57, 62, 66, 76], [31, 55, 59, 62, 69], [40, 55, 59, 62, 69],
-  [45, 57, 64, 71, 73], [35, 54, 62, 66, 73], [36, 55, 64, 71, 78]
+  [45, 57, 64, 71, 73], [35, 54, 62, 66, 73], [36, 55, 64, 71, 78],
+  [33, 52, 61, 67, 70]
 ]
 const score = [
   { bpm: 78, changes: [6, 7, 8, 6, 7, 3, 7, 6], motif: [2, 4, -1, 3, 2, -1, 1, -1] },
@@ -14,15 +15,17 @@ const score = [
   { bpm: 84, changes: [11, 7, 10, 6, 8, 11, 7, 9], motif: [1, 2, -1, 4, -1, 3, 2, -1] },
   { bpm: 64, changes: [10, 8, 7, 9, 10, 6, 8, 7], motif: [4, -1, -1, 3, -1, 1, -1, -1] },
   { bpm: 102, changes: [9, 10, 7, 6, 8, 7, 10, 9], motif: [2, -1, 1, 2, -1, 3, 4, -1] },
-  { bpm: 88, changes: [7, 6, 9, 10, 7, 11, 8, 6], motif: [2, -1, -1, 4, 3, -1, 1, -1] }
+  { bpm: 88, changes: [7, 6, 9, 10, 7, 11, 8, 6], motif: [2, -1, -1, 4, 3, -1, 1, -1] },
+  { bpm: 56, changes: [0, 1, 4, 5, 0, 2, 1, 12], motif: [2, -1, -1, 1, 3, -1, -1, -1] }
 ]
+const guardian = { bpm: 112, changes: [0, 0, 1, 12, 4, 0, 1, 12], motif: [0, 1, 2, 0, 3, 2, 0, 1] }
 const hz = midi => 440 * 2 ** ((midi - 69) / 12)
 const level = 0.74
 const cooldowns = { step: 0.12, click: 0.06, attack: 0.09, hit: 0.055, kill: 0.095, hurt: 0.12,
-  takeoff: 0.45, soar: 0.32, align: 0.22 }
+  takeoff: 0.45, soar: 0.32, align: 0.22, seal: 0.2, omen: 0.36, sunburst: 0.27, liberate: 2.8 }
 
 export function createSound() {
-  let ctx, master, music, effects, noise, bowed, reed, brass
+  let ctx, master, music, effects, noise, bowed, reed, brass, organ, choir
   let enabled = true, paused = false, attempted = false, sleepTimer
   let island = 0, danger = false, pulse = 0, next = 0, variation = 0
   let air, harmony
@@ -74,6 +77,8 @@ export function createSound() {
     bowed = wave([0, 1, 0.46, 0.23, 0.18, 0.13, 0.07, 0.05, 0.04, 0.03, 0.02])
     reed = wave([0, 1, 0.13, 0.3, 0.07, 0.11, 0.025, 0.03])
     brass = wave([0, 0.65, 0.8, 1, 0.5, 0.26, 0.1, 0.06])
+    organ = wave([0, 1, 0.63, 0.2, 0.37, 0.05, 0.14, 0.02, 0.105, 0, 0.033, 0, 0.04])
+    choir = wave([0, 0.77, 0.47, 1, 0.51, 0.18, 0.09, 0.045, 0.06, 0.1, 0.12, 0.071, 0.025])
   }
 
   function sync() {
@@ -167,6 +172,23 @@ export function createSound() {
     note(bus, time, f * 3.98, volume * 0.115, length * 0.24, 'sine', 0.002, pan)
   }
 
+  // Cathedral bells carry a hum below the strike and an inharmonic minor third.
+  function toll(bus, time, pitch, volume) {
+    const f = hz(pitch)
+    note(bus, time, f * 0.499, volume * 0.55, 5.4, 'sine', 0.041)
+    note(bus, time, f, volume, 4.8, 'sine', 0.005, -0.16)
+    note(bus, time, f * 1.19, volume * 0.41, 2.1, 'sine', 0.007, 0.3)
+    note(bus, time, f * 2.013, volume * 0.52, 2.75, 'sine', 0.003, 0.16)
+    note(bus, time, f * 3.77, volume * 0.19, 0.7, 'sine', 0.002, -0.28)
+    wind(bus, time, 3500, 520, volume * 0.56, 0.17, 0.003)
+  }
+
+  function chorus(bus, time, pitch, volume, length) {
+    const f = hz(pitch)
+    note(bus, time, f * 0.988, volume, length, choir, 0.24, -0.52, f * 1.004, length * 0.49)
+    note(bus, time + 0.043, f * 1.009, volume * 0.87, length, choir, 0.32, 0.58, f * 0.996, length * 0.47)
+  }
+
   // One filtered loop for the slipstream. Audio-clock smoothing bridges frame drops.
   function slipstream(now, flight, speed) {
     if (flight <= 0.001) {
@@ -197,13 +219,37 @@ export function createSound() {
     air.out.gain.setTargetAtTime(flight * (0.058 + 0.097 * speed) * drift, now, 0.095)
   }
 
-  function beat(time, eighth) {
-    const area = score[island]
+  function cathedral(time, eighth, bar, index, chord, part) {
+    const duration = eighth * 8
+    if (index === 0) {
+      note(music, time, hz(chord[0]), 0.135, duration + 1.4, organ, 0.085, 0, 0, duration * 0.82)
+      note(music, time, hz(chord[1]), 0.053, duration + 1, organ, 0.12, 0.26, 0, duration * 0.73)
+      chorus(music, time, chord[3], 0.049, duration + 0.86)
+      if (bar % 4 === 0) toll(music, time, chord[0] + 12, 0.08)
+    }
+    if (!danger) {
+      if (part > 0) note(music, time, hz(chord[part] + 12), 0.053, 2.05, organ, 0.12, -0.29, 0, 0.39)
+      if (index === 4 && bar % 2) chorus(music, time, chord[2], 0.037, 2.67)
+      return
+    }
+    // A 3+3+2 ostinato under the sustained pipe and choral lines.
+    const accent = index === 0 || index === 3 || index === 6
+    note(music, time, hz(chord[part]), accent ? 0.128 : 0.066, eighth * 1.9, accent ? brass : bowed, 0.024, 0, 0, 0.055)
+    if (accent) {
+      note(music, time, index ? 127 : 174, 0.21, 0.63, 'sine', 0.005, 0, index ? 52 : 33)
+      wind(music, time, 1320, 200, 0.148, 0.29, 0.004, index === 3 ? -0.3 : 0.3)
+    }
+    if (index === 3) chorus(music, time, chord[2], 0.043, 1.51)
+  }
+
+  function beat(time, eighth, area) {
     const bar = Math.floor(pulse / 8)
     const index = pulse % 8
     // Keep the new melody in tune with the strings still ringing through a crossing.
     if (index === 0) harmony = chords[area.changes[bar % 8]]
     const chord = harmony
+    pulse = (pulse + 1) % 128
+    if (island === 8) return cathedral(time, eighth, bar, index, chord, area.motif[index])
     const minor = island === 3
     const pan = bar % 2 ? -0.36 : 0.36
     if (index === 0) {
@@ -251,11 +297,11 @@ export function createSound() {
         }
       }
     }
-    pulse = (pulse + 1) % 128
   }
 
   // Follow the audio clock. A slow render frame must never replay a backlog of notes.
   function update(dt, zone, battle, flight = 0, speed = 0) {
+    if (zone === 8 && (island !== 8 || Boolean(battle) !== danger)) pulse = 0
     island = score[zone] ? zone : 0
     danger = Boolean(battle)
     if (!ctx || paused || !enabled || ctx.state !== 'running') return
@@ -263,8 +309,9 @@ export function createSound() {
     if (air || flight > 0.001) slipstream(now, flight, speed)
     if (next < now) next = now + 0.012
     if (next < now + 0.14) {
-      const eighth = 30 / (danger ? 128 : score[island].bpm)
-      beat(next, eighth)
+      const area = island === 8 && danger ? guardian : score[island]
+      const eighth = 30 / (danger && island !== 8 ? 128 : area.bpm)
+      beat(next, eighth, area)
       next += eighth
     }
   }
@@ -278,6 +325,31 @@ export function createSound() {
     const pan = variation++ % 2 ? -0.26 : 0.26
     const fx = effects
     switch (name) {
+      case 'seal':
+        toll(fx, t, 62, 0.117)
+        bell(fx, t + 0.17, 81, 0.066, 1.87, pan)
+        break
+      case 'omen':
+        wind(fx, t, 490, 3200, 0.17, 0.92, 0.56, 0, 1.5)
+        note(fx, t, 220, 0.127, 0.86, brass, 0.045, -pan, 294, 0.36)
+        note(fx, t + 0.16, 311, 0.091, 0.68, brass, 0.062, pan, 445, 0.32)
+        break
+      case 'sunburst':
+        note(fx, t, 165, 0.325, 1.13, organ, 0.004, 0, 28)
+        wind(fx, t, 4100, 125, 0.36, 0.99, 0.006)
+        wind(fx, t + 0.061, 2300, 225, 0.17, 1.24, 0.03, -pan)
+        bell(fx, t + 0.083, 74, 0.057, 1.32, pan)
+        break
+      case 'liberate':
+        // Leave the final D major cadence exposed before the next bar.
+        next = t + 3.1
+        pulse = 0
+        toll(fx, t, 50, 0.143)
+        note(fx, t + 0.23, hz(38), 0.14, 4.36, organ, 0.28, 0, 0, 1.53)
+        chorus(fx, t + 0.24, 57, 0.072, 3.8)
+        chorus(fx, t + 0.48, 66, 0.062, 3.45)
+        bell(fx, t + 0.63, 74, 0.079, 3.11, 0.32)
+        break
       case 'takeoff':
         wind(fx, t, 260, 2400, 0.26, 0.97, 0.19, -pan)
         note(fx, t, 110, 0.127, 0.86, bowed, 0.065, 0, 220)
@@ -339,10 +411,12 @@ export function createSound() {
         bell(fx, t, 78, 0.067, 0.22)
         break
     }
-    if (name === 'hurt' || name === 'skill' || name === 'story') {
+    if (name === 'hurt' || name === 'skill' || name === 'story' ||
+        name === 'omen' || name === 'sunburst' || name === 'liberate') {
+      const release = name === 'liberate' ? 2.5 : name === 'story' ? 1.4 : name === 'omen' ? 0.73 : 0.31
       music.gain.cancelScheduledValues(t)
       music.gain.setTargetAtTime(0.36, t, 0.034)
-      music.gain.setTargetAtTime(0.82, t + (name === 'story' ? 1.4 : 0.31), 0.39)
+      music.gain.setTargetAtTime(0.82, t + release, 0.39)
     }
   }
 
