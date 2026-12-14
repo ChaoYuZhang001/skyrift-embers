@@ -13,6 +13,35 @@ const petals=[0xffedbf,0xffbd48,0xfd845c,0xb699ff,0xfff5cc]
 const timbers=[0x83523e,0x905d42,0x754638,0x985e38]
 const palette=new Map()
 
+// Periodic ridges share one small, mipmapped texture across every limb.
+function barkMap(){
+  const w=128,h=256,data=new Uint8Array(w*h*4)
+  let seed=1781
+  for(let j=0;j<h;j++){
+    const y=j*tau/h
+    for(let i=0;i<w;i++){
+      const x=i*tau/w
+      const u=x+.086*sin(y*2+x*3)+.041*sin(y*5-x*2)+.013*sin(9*y+7*x)
+      const ridges=sin(11*u+1.1*sin(3*y+x))+.67*sin(21*u+2*y)+.46*sin(39*u-3*y)
+      const crack=max(0,-ridges-.55),lip=max(0,ridges-.38)
+      seed=Math.imul(seed,1664525)+1013904223>>>0
+      const grain=(seed/4294967296-.5)*.31
+      const level=1+.13*sin(5*u+y)+grain+.33*lip-.45*crack
+      const p=(i+w*j)*4
+      data[p]=min(255,max(0,level*131))
+      data[p+1]=min(255,max(0,level*126+10*lip))
+      data[p+2]=min(255,max(0,level*121+14*lip))
+      data[p+3]=255
+    }
+  }
+  const map=new T.DataTexture(data,w,h)
+  map.wrapS=map.wrapT=T.RepeatWrapping
+  map.generateMipmaps=map.needsUpdate=true
+  map.magFilter=T.LinearFilter
+  map.minFilter=T.LinearMipmapLinearFilter
+  return map
+}
+
 function batch(){
   const xyz=[],rgb=[],windWeight=[],faces=[]
   function point(x,y,z,color,shade=1,flex=0){
@@ -49,7 +78,24 @@ function batch(){
         `)
       }
     }else{
+      const bark=barkMap()
+      m.addEventListener('dispose',()=>bark.dispose())
       m.onBeforeCompile=shader=>{
+        shader.uniforms.cork={value:bark}
+        const vary='varying vec3 timber; varying float sideMix;\n'
+        shader.vertexShader=vary+shader.vertexShader.replace('#include <begin_vertex>',`
+          #include <begin_vertex>
+          timber=position;
+          sideMix=smoothstep(.05,.85,normal.x*normal.x);
+        `)
+        shader.fragmentShader=vary+'uniform sampler2D cork;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+          #include <color_fragment>
+          vec3 p=timber*vec3(.73,.34,.73);
+          vec3 grain=mix(texture2D(cork,p.xy).rgb,texture2D(cork,p.zy).rgb,sideMix);
+          float moss=1.-smoothstep(.04,.76,timber.y+grain.g*.53-.24);
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.107,.181,.037),.8*moss);
+          diffuseColor.rgb*=grain*2.17;
+        `)
         shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
           outgoingLight+=diffuseColor.rgb*0.083;
           #include <opaque_fragment>
@@ -164,13 +210,13 @@ export function grove(scene,trees,wind,lightweight=false){
     }
   }
 
-  for(const {x,z,h,kind=0} of trees){
+  for(const {x,z,h,kind=0,branches} of trees){
     if(abs(x)>20||z< -25||z>41)continue
     const near=abs(x)<9&&z>15&&z<25
     const colors=leaves[kind]||leaves[0],base=h*.055
     const phase=rnd()*tau
-    const count=near?(lightweight?23:34):12
-    const rings=near?13:6
+    const count=near?(lightweight?26:42):12
+    const rings=near?(lightweight?14:20):6
     // Bark flutes grow out of the existing tilted trunk, then branch at its fork.
     for(let j=0;j<=rings;j++){
       const f=j/rings
@@ -179,8 +225,9 @@ export function grove(scene,trees,wind,lightweight=false){
         const angle=tau*i/count
         const a=angle+phase+.156*sin(5*f+phase)+.054*sin(11*f+angle*3)
         const flute=sin(6*angle+f*2)+.37*sin(11*angle-phase-f*4)
-        const r=base*(1.108+.054*flute+.035*rnd()+.28*(1-f)**7+.082*max(0,f-.74)*4)
-        const px=x+y*.13158+r*cos(a),pz=z+y*.06579+r*sin(a)
+        const r=base*(1.108+.054*flute+.022*rnd()+(.37+.12*flute)*(1-f)**7+.082*max(0,f-.74)*4)
+        const bow=near?base*.19*sin(PI*f):0
+        const px=x+y*.13158+r*cos(a)+bow*cos(phase),pz=z+y*.06579+r*sin(a)+bow*sin(phase)
         const tone=(.887+.09*flute+.22*rnd())*min(1,.49+f*3)
         const p=wood.point(px,y,pz,timbers[i%timbers.length],tone)
         if(j){
@@ -196,7 +243,21 @@ export function grove(scene,trees,wind,lightweight=false){
       const root=(u,y,w,bend,tone)=>[x+extent*(u*dx-bend*dz),base*y,z+extent*(u*dz+bend*dx),base*w,tone]
       bough(wood,[root(.097,2.89,.33,0,.94),root(.26,1.42,.45,.034,.87),
         root(.417,.582,.427,.022,.76),root(.639,.178,.289,-.044,.68),
-        root(.799,.108,.166,.015,.63),root(1,-.125,.034,.079,.52)],choose(timbers),near?8:5)
+        root(.799,.108,.166,.015,.63),root(1,-.125,.034,.079,.52)],choose(timbers),near?10:5)
+      if(near){
+        const side=i%2?1:-1
+        bough(wood,[root(.54,.29,.19,0,.74),root(.72,.15,.143,side*.116,.67),
+          root(.84,.08,.074,side*.243,.62),root(1.08,-.076,.022,side*.3,.5)],timbers[i%4],6)
+      }
+    }
+    for(const [a,b,c] of branches||[]){
+      const path=[]
+      for(let k=0;k<=8;k++){
+        const t=k/8,s=1-t
+        const row=a.map((v,i)=>s*s*v+2*s*t*b[i]+t*t*c[i])
+        path.push([...row,h*(.004+.024*s+.005*s*s),.88+.18*t])
+      }
+      bough(wood,path,0x956142,lightweight?7:11)
     }
     if(near){
       // Narrow cork ridges wend across the bark, with a few mossy sprigs.
@@ -241,6 +302,12 @@ export function grove(scene,trees,wind,lightweight=false){
 
   // Low plantings leave the paving and the merchants' counters clear.
   for(const side of [-1,1]){
+    for(let k=0;k<(lightweight?36:72);k++){
+      const x=side*(4.53+1.95*rnd()),z=14+12*rnd(),a=tau*rnd()
+      const c=choose(petals)
+      flower(x,z,c,.19+.25*rnd())
+      for(let j=0;j<4;j++)blade(buds,x,.001,z,a+j*2.4,.11+rnd()*.13,.12+rnd()*.12,.041,.069,choose(greens),.55)
+    }
     for(const [x,z,r,n] of [[5.12,16.44,.78,11],[5.41,18.16,.87,15],[4.93,20.38,.69,13],
       [5.05,21.57,.63,11],[5.24,23.2,.82,13],[5.26,25.35,.98,16],[4.98,11.21,.57,8]]){
       undergrowth(x*side,z,r,lightweight?Math.ceil(n*.61):n)

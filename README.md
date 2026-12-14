@@ -1,6 +1,6 @@
 # 天穹余烬 · Skyrift Embers
 
-[在线游玩](https://chaoyuzhang001.github.io/skyrift-embers/) · [追踪烬光圣堂](https://chaoyuzhang001.github.io/skyrift-embers/#palace) · [前往果摊](https://chaoyuzhang001.github.io/skyrift-embers/#market) · [追逐星鳐](https://chaoyuzhang001.github.io/skyrift-embers/#wind) · [窗台上的海螺](https://chaoyuzhang001.github.io/skyrift-embers/#memory) · [沉钟试炼](https://chaoyuzhang001.github.io/skyrift-embers/#dusk) · [雨中暮色](https://chaoyuzhang001.github.io/skyrift-embers/#rain) · [晨曦杯](https://chaoyuzhang001.github.io/skyrift-embers/#regatta) · [未响的钟](https://chaoyuzhang001.github.io/skyrift-embers/#prologue) · v0.14.0
+[在线游玩](https://chaoyuzhang001.github.io/skyrift-embers/) · [追踪烬光圣堂](https://chaoyuzhang001.github.io/skyrift-embers/#palace) · [前往果摊](https://chaoyuzhang001.github.io/skyrift-embers/#market) · [追逐星鳐](https://chaoyuzhang001.github.io/skyrift-embers/#wind) · [窗台上的海螺](https://chaoyuzhang001.github.io/skyrift-embers/#memory) · [沉钟试炼](https://chaoyuzhang001.github.io/skyrift-embers/#dusk) · [雨中暮色](https://chaoyuzhang001.github.io/skyrift-embers/#rain) · [晨曦杯](https://chaoyuzhang001.github.io/skyrift-embers/#regatta) · [未响的钟](https://chaoyuzhang001.github.io/skyrift-embers/#prologue) · v0.15.0
 
 一款在浏览器中实时渲染的原创第三人称动作 RPG。打开 [docs/index.html](docs/index.html) 即可从晨曦城开始游戏。需要支持 WebGL 2 的浏览器。音乐在首次操作后播放。
 
@@ -35,7 +35,12 @@
 
 暮钟的招式在开始蓄力时锁定方向。离开扇形区域能避开扇斩，横向移动能躲过断潮，跃起能避开震地。生命值降至 46% 后，暮钟加快蓄力，天色随之变暗。
 
-处在受击范围内时，在命中前最后 0.28 秒按 Shift、手柄 B 或轻点风纹按钮。精准闪避会短暂放慢时间。看到「回响反击」时按光刃，反击可累积 75 点破防值，接一次星潮即可破防。破防持续 2.25 秒，期间伤害提高 65%。移动镜头会取消锁定，按 T 或点罗盘重新锁定。
+处在受击范围内时，在命中前最后 0.28 秒按 Shift、手柄 B 或轻点风纹按钮。精准闪避会短暂放慢时间。回响反击的倒计时按游戏时间计算，共 1.56 秒。暂停时倒计时冻结。每次精准闪避可选一次反击，长按光刃时需松开重新按下。
+
+- **追击**　按 K、手柄 X 或点光刃。突进到暮钟面前，造成高伤害并累积 75 点破防值。接一次星潮即可破防。
+- **震弦**　按 Q、手柄 RB 或点星潮。留在原地，远程击破防御。星潮冷却时也能发动，随后重新进入完整冷却。
+
+破防持续 2.25 秒，期间伤害提高 65%。移动镜头会取消锁定，按 T 或点罗盘重新锁定。
 
 ## 旅程
 

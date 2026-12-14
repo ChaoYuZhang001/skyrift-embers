@@ -658,9 +658,13 @@ function mantle(chest) {
         vec3 viewDir = normalize(vViewPosition);
         float rim = pow(1.0 - saturate(dot(normal,viewDir)),2.2);
         outgoingLight += vec3(0.32,0.039,0.025) * rim;
-        float shine = 0.24 + 0.54 * pow(max(0.0,1.0-abs(normal.y+normal.x*0.4-0.22)),6.0);
+        float shine = 0.28 + 0.59 * pow(max(0.0,1.0-abs(normal.y+normal.x*0.4-0.22)),6.0);
         outgoingLight += thread * shine * vec3(1.0,0.57,0.16);
         #ifdef USE_MAP
+          float satin=pow(max(0.0,1.0-abs(normal.x*0.85+normal.y*0.26-0.18)),8.0);
+          outgoingLight += (1.0-thread)*satin*vec3(0.059,0.009,0.014);
+          float stone=smoothstep(0.19,0.57,diffuseColor.b);
+          outgoingLight += stone*vec3(0.1,0.52,0.51);
           vec2 weaveUV=vMapUv*vec2(812.0,1420.0);
           float fade = 1.0-smoothstep(0.9,3.2,max(fwidth(weaveUV).x,fwidth(weaveUV).y));
           outgoingLight *= 1.0+fade*0.053*sin(weaveUV.x+weaveUV.y)*sin(weaveUV.y-weaveUV.x);
@@ -674,7 +678,7 @@ function mantle(chest) {
   cloth.receiveShadow = true
   cloth.name = 'Embroidered mantle'
   chest.add(cloth)
-  return (t,flow,turn,tilt) => {
+  return (t,flow,turn,tilt,impulse) => {
     cloth.rotation.x=tilt*.71
     let n = 0
     for(const s of sides) {
@@ -687,15 +691,16 @@ function mantle(chest) {
         const shift = wind - turn*.52*vv
         const twist = split*split*sin(t*4-v*3+s*1.8)
         const gap = (.095 + flow*.095 + .046*sin(t*3+s))*pow(split,1.47)
-        const spread = .212+v*.123+vv*(.073+flow*.042) + wave*vv*.034
+        const wake=impulse*vv
+        const spread = .212+v*.123+vv*(.073+flow*.042) + wave*vv*.034+.082*wake
         for(let i=0;i<=cols;i++) {
           const u = i/cols
           const m = u*s
           const tail = .112-.235*abs(u-.37) - .046*u + s*.07*split
           const length = v*1.061 + vv*(tail + .025*cos(m*8+t*2 - v*7))
           const x = m*spread + s*gap + shift + .056*twist
-          const y = -length*(1-.37*flow) - v*u*.023 + .07*vv*sin(t*4-7*v+m*3)+.076*twist*u
-          const z = -.057*u*u + v*.235 + flow*.68*v + .051*sin(3*v)
+          const y = -length*(1-.37*flow) - v*u*.023 + .07*vv*sin(t*4-7*v+m*3)+.076*twist*u+wake*(.136+.068*u)
+          const z = -.057*u*u + v*.235 + flow*.68*v + .051*sin(3*v)+wake*(.144+.063*cos(m*8-v*4))
             + (.025+vv*.042)*sin(m*13+2*v+.46*wave)
             + .084*vv*sin(t*5-7*v+m*4) + .024*vv*sin(t*7-11*v+11*m)
             + .009*sin(27*m-2*v+wave) + .122*twist*u
@@ -1038,6 +1043,26 @@ function starPrism(root,palm,material){
   }
 }
 
+// The wrist targets stay in the traveler's forward frame while the spine turns.
+const down=V(0,-1,0),aim=V(),elbow=V(),forearm=V()
+const chestFrame=new T.Quaternion(),shoulderQ=new T.Quaternion(),elbowQ=new T.Quaternion()
+function projectArm(arm,x,y,z,weight){
+  const {s,upper,lower}=arm
+  aim.set(x,y,z).applyQuaternion(chestFrame)
+  const reach=T.MathUtils.clamp(aim.length(),.115,.594)
+  aim.normalize()
+  const along=(.295**2-.301**2+reach*reach)/(2*reach)
+  elbow.set(s*.81,-.86,.48).applyQuaternion(chestFrame)
+  elbow.addScaledVector(aim,-elbow.dot(aim)).normalize()
+  elbow.multiplyScalar(Math.sqrt(max(0,.295**2-along**2))).addScaledVector(aim,along)
+  forearm.copy(aim).multiplyScalar(reach).sub(elbow).normalize()
+  shoulderQ.setFromUnitVectors(down,elbow.normalize())
+  upper.quaternion.slerp(shoulderQ,weight)
+  forearm.applyQuaternion(shoulderQ.invert())
+  elbowQ.setFromUnitVectors(down,forearm)
+  lower.quaternion.slerp(elbowQ,weight)
+}
+
 export function createHero() {
   const root = new T.Group()
   root.name = 'Traveler'
@@ -1070,15 +1095,23 @@ export function createHero() {
     pace = (pace + motion*(6+7.4*gait)) % tau
     const stride = gait*(1-dodge)*(1-air)*(1-flight)
     const step = sin(pace)*stride
-    const cast=smooth(0,.215,skill)*(1-smooth(.532,1,skill))
-    const bloom=smooth(.185,.378,skill)*(1-smooth(.51,.934,skill))
-    const hit=smooth(0,.152,attack)*(1-smooth(.613,1,attack))
     const style=state.counter && attack?3:state.combo===2?2:state.combo===1?1:0
     const reverse=style===1,spin=style===2,counter=style===3
+    const echo=!!(state.echo&&skill&&!counter)
+    const progress=counter?attack:echo?skill:0
+    const impact=counter?.31:.32
+    const action=smooth(0,.139,progress)*(1-smooth(.614,1,progress))
+    const transfer=smooth(.138,impact,progress)
+    const recoil=smooth(impact+.034,.57,progress)
+    const load=action*(1-transfer),drive=action*transfer*(1-recoil),follow=action*recoil
+    const wake=smooth(impact-.095,impact+.121,progress)*(1-smooth(.51,.964,progress))
+    const cast=echo?action:smooth(0,.215,skill)*(1-smooth(.532,1,skill))
+    const bloom=echo?drive+.43*follow:smooth(.185,.378,skill)*(1-smooth(.51,.934,skill))
+    const hit=counter?action:smooth(0,.152,attack)*(1-smooth(.613,1,attack))
     const twist=reverse?-1:1
     const cut=smooth(.137,.538,attack)
-    const lunge=hit*(cut*2-1)*twist
-    const thrust=smooth(.149,.312,attack)*(1-smooth(.421,.789,attack))
+    const lunge=counter?-.85*load+.52*drive+.88*follow:hit*(cut*2-1)*twist
+    const thrust=counter?drive+.28*follow:smooth(.149,.312,attack)*(1-smooth(.421,.789,attack))
     const burst=smooth(0,.152,dash)*(1-smooth(.623,1,dash))
     const ready=(state.combat||attack||skill) && !flight
     stance+=((ready?1:0)-stance)*(1-Math.exp(-motion*(ready?16:10)))
@@ -1104,6 +1137,17 @@ export function createHero() {
       -.03*step+.094*dodge-.07*hurt+.118*lunge+turn*.18*(1-flight)-sway*1.42)
     head.rotation.set(.02+.22*stride+.52*burst+.035*sin(t*1.6)+tilt*.72+.169*thrust+.143*cast-.32*bloom,
       -.16*step+.11*sin(t*.79)-.47*lunge+turn*.16-.18*bank+.27*guard,.022*breath-turn*.11+.15*bank)
+    if(action){
+      // Sink into the rear leg, then carry the weight past the planted foot.
+      hips.position.y+=counter?-.097*load+.018*drive+.027*follow:-.044*drive+.041*follow
+      hips.position.z+=.072*load-.097*drive-.041*follow
+      hips.position.x+=counter?.09*load+.039*drive:-.045*load+.048*drive
+      chest.rotation.x+=counter?.109*load-.086*drive+.106*follow:.301*load-.449*drive+.055*follow
+      chest.rotation.z+=counter?-.08*load+.046*drive:-.098*load+.077*drive
+      head.rotation.x+=counter?-.096*load+.103*drive-.122*follow:-.255*load+.398*drive
+      head.rotation.y-=.213*lunge+.153*load*(echo?1:0)
+      chestFrame.multiplyQuaternions(hips.quaternion,chest.quaternion).invert()
+    }
     // Drive the ankle through its contact patch, then solve both leg segments.
     // At full extension the runner leaves the ground for the flight phase.
     const spread = .077+.2*cast+.087*dodge+.102*hit+.058*guard
@@ -1140,9 +1184,21 @@ export function createHero() {
         s*(.11+.13*stride+.18*air)-.13*guard,s*(spread+.078*guard))
       lower.rotation.set(.35+.75*stride-.16*step*s+.49*air+.24*hurt+(lead?.46:.73)*guard,
         -.12*s, -.087*s + sway)
-      if(hit){
+      if(action){
+        const push=transfer*(1-recoil)
+        if(echo){
+          projectArm(arm,s*(.365-.291*push-.06*recoil),
+            -.187+.32*push+.408*recoil+(lead?.038:-.038),-.21-.391*push-.078*recoil,action)
+        }else if(lead){
+          projectArm(arm,.235-.337*push-.476*recoil,
+            -.298+.418*push+.71*recoil,.025-.633*push-.313*recoil,action)
+        }else{
+          projectArm(arm,-.075-.291*push-.19*recoil,
+            .026-.284*push-.365*recoil,-.457+.71*push+.531*recoil,action)
+        }
+      }else if(hit){
         if(lead){
-          const arc=counter?1.67*lunge:spin?-.13:reverse?-.18:-.79*lunge
+          const arc=spin?-.13:reverse?-.18:-.79*lunge
           upper.rotation.x+=(1.11+.28*thrust+arc-upper.rotation.x)*hit
           upper.rotation.y+=((spin?-.66:.68*lunge)+.242-upper.rotation.y)*hit
           upper.rotation.z+=((spin?.84:.235-.42*lunge)-upper.rotation.z)*hit
@@ -1154,7 +1210,7 @@ export function createHero() {
           lower.rotation.x+=(1.17-.79*thrust-lower.rotation.x)*hit
         }
       }
-      if(cast){
+      if(cast&&!echo){
         upper.rotation.x+=(.338-upper.rotation.x)*cast+1.51*bloom
         upper.rotation.y+=(s*.42-upper.rotation.y)*cast-s*.795*bloom
         upper.rotation.z+=(s*.13-upper.rotation.z)*cast+s*.96*bloom
@@ -1178,23 +1234,29 @@ export function createHero() {
       const magic=arm.magic
       if(magic)magic.visible=power>.012
       if(magic?.visible) {
-        magic.rotation.set(PI/2,t*4*s,0,'YXZ')
-        magic.scale.setScalar(power*(.87+bloom*1.32))
+        if(echo){
+          magic.quaternion.copy(lower.quaternion).invert()
+          shoulderQ.copy(upper.quaternion).invert()
+          magic.quaternion.multiply(shoulderQ).multiply(chestFrame)
+          magic.rotateY(s*(.78*(1-transfer)+.39*recoil))
+          magic.rotateZ(t*4*s)
+        }else magic.rotation.set(PI/2,t*4*s,0,'YXZ')
+        magic.scale.setScalar(power*(.87+bloom*(echo?.37:1.32)))
         magic.material.opacity = power
       }
     }
     const level=max(stance,hit)*(1-flight)*(1-cast*.91)
     if(level>.015 && !prism)prism=starPrism(root,arms[1].palm,material)
     if(prism){
-      const sweep=spin?1.835:counter?.455*lunge:-1.61*lunge
-      const elevation=counter?1.09*lunge:reverse?.173*lunge:spin?.095:-.712*lunge
+      const sweep=spin?1.835:counter?1.043-1.107*transfer-.551*recoil:-1.61*lunge
+      const elevation=counter?-.46+.641*transfer+.673*recoil:reverse?.173*lunge:spin?.095:-.712*lunge
       const azimuth=.79*(1-hit)+hit*sweep+.78*burst-revolution
       const pitch=(.407+.041*breath)*(1-hit)+elevation*hit+.15*burst
       prism(t,dt,attack,style,level,azimuth,pitch,thrust)
     }
     material.emissive.setRGB(hurt*.44+cast*.034+(counter?.174*thrust:0),cast*.135,cast*.17)
     expression(t,max(hit,cast),hurt,flow)
-    cape(t,flow*(1-.47*flight),lunge+.58*turn+.33*bank,tilt)
+    cape(t,flow*(1-.47*flight),lunge+.58*turn+.33*bank+(echo?.38*load-.29*wake:0),tilt,wake)
     if(flight && !wings) wings=skyWings(chest,material)
     wings?.(t,flight,bank,!!state.crowned,tilt)
   }

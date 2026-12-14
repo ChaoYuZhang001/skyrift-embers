@@ -1,8 +1,10 @@
 import * as T from 'three'
+import {createEchoStrike} from './echo-strike.js'
 import {dressDusk} from './dusk.js'
 import {clockwork,createPattern,inside,measure} from './pattern.js'
 import {createTraveler} from './travelers.js'
 
+export const counterWindow=1.56
 const TAU = Math.PI * 2
 const clamp = (v, low, high) => Math.max(low, Math.min(high, v))
 const integer = (v, high, low = 0) => Number.isFinite(v) ? clamp(Math.floor(v), low, high) : low
@@ -239,6 +241,7 @@ export function createAdventure(scene, callbacks = {}, save) {
   const saved = save || {}
   const duel=!!callbacks.duel
   const field=createPattern(scene)
+  const strike=createEchoStrike(scene)
   const arena={sound,field,duel,harm:damagePlayer}
   const art = sculptures()
   const fx = effects(scene, art.unit)
@@ -247,7 +250,7 @@ export function createAdventure(scene, callbacks = {}, save) {
     upgrades: { power: 0, vitality: 0, haste: 0 }, maxHp: 0, hp: 0,
     chapter: integer(saved.chapter, 5), runs: integer(saved.runs, 999999), fragments: 0,
     interact: '', objective: '', target: null, questTitle: '', enemy: null,
-    riposte:0,counter:false,parries:0,breaks:0,verdict:'',damage:0,cast:null,
+    riposte:0,counter:false,echo:false,lunges:0,echoes:0,parries:0,breaks:0,verdict:'',damage:0,cast:null,
     attack: 0, skill: 0, hurt: 0, skillCooldown: 0, markers: [],
     raceTime: 0, raceBest: integer(saved.raceBest, 60000), wave: 0, event: ''
   }
@@ -330,8 +333,7 @@ export function createAdventure(scene, callbacks = {}, save) {
   const active = f => f.hp > 0
   const reset = () => {
     field.clear()
-    state.riposte=0
-    state.counter=false
+    clearOpening()
     state.cast=null
     for (const f of foes) {
       f.hp = 0
@@ -479,13 +481,16 @@ export function createAdventure(scene, callbacks = {}, save) {
   function impact(player, skill) {
     const p = player.position, nearest = closest(p)
     const counter=!skill&&state.counter
-    const range = counter?11.5:skill ? 9.6 : combo===2 ? 4.9 : 4.2
+    const echo=skill&&state.echo
+    const range = echo?24:counter?11.5:skill ? 9.6 : combo===2 ? 4.9 : 4.2
     const power = (1+state.upgrades.power*.18)*(1+(state.level-1)*.052)*(state.blessed?1.1:1)
     const damage = Math.round((counter?126:skill ? 73 : [22,27,41][combo])*power)
     if (nearest && distance(p, nearest.pos) < range+1) {
       player.rotation.y = Math.atan2(p.x-nearest.pos.x, p.z-nearest.pos.z)
     }
-    if (skill) {
+    if(echo){
+      fx.pulse(p,2.24,frost,.36)
+    }else if (skill) {
       fx.pulse(p, range, frost, .59)
       fx.pulse(p, range*.73, amber)
       fx.burst(p, .31, 3.76, frost)
@@ -506,7 +511,7 @@ export function createAdventure(scene, callbacks = {}, save) {
       if(f.boss){
         if(f.breakTime>0)amount=Math.round(damage*1.65)
         else{
-          f.guard+=counter?75:skill?26:combo===2?22:9
+          f.guard+=echo?100:counter?75:skill?26:combo===2?22:9
           if(f.guard>=100){
             f.guard=f.cast=f.flare=0
             f.breakTime=2.25
@@ -516,6 +521,11 @@ export function createAdventure(scene, callbacks = {}, save) {
             fx.burst(f.pos,2.65,3.4,frost)
             sound('shatter')
           }
+        }
+        if(counter||echo){
+          if(echo)state.echoes++
+          else state.lunges++
+          strike.trigger(p,f.pos,!!f.breakTime)
         }
       }
       state.damage+=Math.min(f.hp,amount)
@@ -533,13 +543,14 @@ export function createAdventure(scene, callbacks = {}, save) {
         if(!duel)gain(f.boss ? 177 : 28 + 8*area)
       }
     }
-    if (slayed || touched) sound(slayed ? 'kill' : counter?'reversal':'hit')
+    if (slayed || touched) sound(slayed ? 'kill' : echo?'resonate':counter?'reversal':'hit')
     if (slayed && !foes.some(active)) cleared()
   }
   function damagePlayer(p, dmg, precise=false) {
     if(precise){
       state.parries++
-      state.riposte=1.56
+      state.riposte=counterWindow
+      queue=0
       state.skillCooldown=Math.max(0,state.skillCooldown-(state.resonant?3:1.5))
       invulnerable=.37
       fx.burst(p,1.1,1.95,frost)
@@ -643,6 +654,7 @@ export function createAdventure(scene, callbacks = {}, save) {
   }
   function combat(player, actions, dt, t) {
     const p = player.position
+    strike.update(dt)
     invulnerable = Math.max(0,invulnerable-dt)
     dodgeTime = Math.max(0,dodgeTime-dt)
     comboTime = Math.max(0,comboTime-dt)
@@ -658,29 +670,47 @@ export function createAdventure(scene, callbacks = {}, save) {
       fx.pulse(p, 1.37, frost, .31)
       sound('dodge')
     }
-    if (actions.attack) queue = .24
-    if (actions.skill && !state.skillCooldown) {
+    // A fresh press can cancel ordinary recovery. Holding a button across
+    // the dodge must leave the choice open, even with a queued combo.
+    const chooseSkill=!!state.riposte&&actions.skill
+    const chooseBlade=!!state.riposte&&!chooseSkill&&(actions.attackPressed??actions.attack)
+    const committed=(state.counter&&attackPending)||(state.echo&&magicPending)
+    if (chooseBlade||chooseSkill) {
+      state.riposte=state.attack=state.skill=queue=0
+      attackPending=magicPending=false
+      state.echo=state.counter=false
+    }
+    if (actions.attack&&!state.riposte&&!committed) queue = .24
+    if (chooseSkill || (actions.skill && !state.skillCooldown && !committed)) {
       state.counter=false
+      state.echo=!!chooseSkill
       state.skill = .001
       state.attack = queue = 0
       attackPending = false
       magicPending = true
       state.skillCooldown = state.skillDuration
-      sound('skill')
-    } else if (queue && !state.attack && !state.skill) {
+      sound(chooseSkill?'attune':'skill')
+    } else if (chooseBlade || (queue && !state.attack && !state.skill)) {
       queue = 0
       combo = comboTime ? (combo+1)%3 : 0
-      state.counter=state.riposte>0
-      if(state.counter){
-        state.riposte=0
-        combo=2
-      }
+      state.counter=!!chooseBlade
+      if(state.counter)combo=2
       state.combo = combo
       comboTime = 1.14
       attackDuration = combo===2 ? .57 : .39
       state.attack = .001
       attackPending = true
       sound('attack')
+    }
+    if ((state.counter&&attackPending)||(state.echo&&magicPending)) {
+      const target=foes.at(-1).pos
+      const dx=target.x-p.x,dz=target.z-p.z,d=Math.hypot(dx,dz)
+      if (state.counter&&d>3.23&&d<14) {
+        const step=Math.min(1,dt/Math.max(.001,(.31-state.attack)*attackDuration))
+        const advance=(d-3.23)*step/d
+        callbacks.walk?.(dx*advance,dz*advance)
+      }
+      player.rotation.y=Math.atan2(-dx,-dz)
     }
     if (state.hurt && (state.hurt+=dt/.36)>=1) state.hurt = 0
     if (state.attack) {
@@ -697,7 +727,7 @@ export function createAdventure(scene, callbacks = {}, save) {
         magicPending = false
         impact(player,true)
       }
-      if (state.skill >= 1) state.skill = 0
+      if (state.skill >= 1){state.skill = 0;state.echo=false}
     }
     if (area >= 0 && distance(p, shrines[area]) > (area===2 ? 30 : 26)) {
       reset()
@@ -876,8 +906,17 @@ export function createAdventure(scene, callbacks = {}, save) {
     if (dirty) { dirty = false; write() }
   }
   guide({x:0,z:22})
+  function clearOpening(){
+    strike.clear()
+    state.riposte=queue=0
+    if(state.counter||state.echo){
+      attackPending=magicPending=false
+      state.attack=state.skill=0
+      state.counter=state.echo=false
+    }
+  }
   function clearCombat() {
-    state.riposte=0;state.counter=false
+    clearOpening()
     state.hurt = state.skill = state.attack = state.skillCooldown = 0
     state.enemy = null
     invulnerable = comboTime = queue = dodgeTime = 0
@@ -890,7 +929,7 @@ export function createAdventure(scene, callbacks = {}, save) {
     fx.clear()
     state.verdict=''
     state.hp=state.maxHp
-    state.damage=state.parries=state.breaks=state.combo=0
+    state.lunges=state.echoes=state.damage=state.parries=state.breaks=state.combo=0
     begin(2,2)
     guide(player.position)
   }

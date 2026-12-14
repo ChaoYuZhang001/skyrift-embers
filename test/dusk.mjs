@@ -30,7 +30,7 @@ const nextCue=async(pattern,timeout=6000)=>{
  }
  throw Error('No '+pattern+' in '+await page.locator('body').innerText())
 }
-async function fight(width,height,name){
+async function fight(width,height,name,ranged=false){
  const touch=width<1000
  page=await browser.newPage({viewport:{width,height},isMobile:touch,hasTouch:touch})
  page.on('pageerror',e=>{errors.push(e.message);console.log(e.message)})
@@ -48,6 +48,8 @@ async function fight(width,height,name){
      const check=()=>time<target?raf(check):raf(()=>resolve())
      raf(check)
    })
+   const pad=window.pad={connected:true,mapping:'standard',index:0,axes:[0,0,0,0],buttons:Array.from({length:16},()=>({pressed:false}))}
+   Object.defineProperty(navigator,'getGamepads',{value:()=>window.usePad?[pad]:[]})
    const d={v:1,x:0,z:22,yaw:0,face:0,a:{level:3,hp:120,xp:10,chapter:2,shards:0,area:-1,wave:0,runs:0,raceBest:0,upgrades:{power:0,vitality:0,haste:0}}}
    if(!localStorage.getItem('skyrift.1'))localStorage.setItem('skyrift.1',JSON.stringify(d))
  })
@@ -71,7 +73,6 @@ async function fight(width,height,name){
  assert.equal(overlaps,false)
  const lock=page.locator('#duelLock')
  if(touch)await lock.tap()
- else if(touch)await lock.tap()
  else await lock.click()
  await advance(90)
  assert.equal((await lock.getAttribute('class'))||'','')
@@ -82,12 +83,47 @@ async function fight(width,height,name){
  await advance(460)
  const telegraph=await snap(name+'-sweep')
  assert.ok(first.filter((x,i)=>Math.abs(x-telegraph[i])>12).length>first.length*.08)
+ if(ranged){
+   await action('skill','q')
+   if(!touch)await page.keyboard.down('k')
+ }
  await nextCue(/扇斩.*0\.[12]$/)
  await action('dodge','Shift')
  await nextCue(/回响反击/)
  assert.equal(await health(),hp)
- await snap(name+'-perfect')
+ const start=await snap(name+'-perfect')
+ const bar=page.locator('#response')
+ const bounds=await bar.boundingBox()
+ assert.ok(bounds&&bounds.x>=0&&bounds.x+bounds.width<=width&&bounds.y+bounds.height<height*.29)
+ const time=()=>page.locator('#remaining').textContent()
+ const originalTime=await time()
  await advance(695)
+ assert.ok(Number(await time())<Number(originalTime)&&Number(await time())>0)
+ assert.ok(await bar.isVisible())
+ if(ranged){
+   const frozen=await time()
+   await page.keyboard.press('Escape')
+   await advance(1800)
+   assert.equal(await time(),frozen)
+   await page.keyboard.press('Escape')
+   assert.equal(await page.locator('[data-action=skill] span').textContent(),'')
+   if(!touch){
+     await page.keyboard.up('k')
+     await page.evaluate(()=>{window.usePad=true;window.pad.buttons[5].pressed=true})
+     await advance(80)
+     await page.evaluate(()=>{window.pad.buttons[5].pressed=false})
+   }else await action('skill','q')
+   await advance(touch?510:430)
+   assert.match(await cue(),/破防/)
+   assert.ok(!await bar.isVisible())
+   assert.ok(Number(await page.locator('[data-action=skill] span').textContent())>4)
+   const result=await snap(name+'-strike')
+   assert.ok(result.filter((x,i)=>Math.abs(x-start[i])>15).length>start.length*.16)
+   assert.equal(saved,await story())
+   console.log(name,'choice, paused timer, cooldown, break and save OK')
+   await page.close()
+   return
+ }
  await action('attack','k')
  await advance(200)
  await snap(name+'-return')
@@ -161,6 +197,9 @@ try{
  await fight(1440,900,'dusk-trial')
  await fight(390,844,'dusk-phone')
  await fight(844,390,'dusk-wide')
+ await fight(1440,900,'echo-trial',true)
+ await fight(390,844,'echo-phone',true)
+ await fight(844,390,'echo-wide',true)
  assert.deepEqual(errors,[])
 }catch(e){
  console.error(await page.locator('body').innerText())

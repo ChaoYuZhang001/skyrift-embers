@@ -250,7 +250,8 @@ export function world(scene,lightweight,ground=bakeGround()){
   const sheet=new T.PlaneGeometry(),wood=0x664638
   const trees=[]
   function tree(x,z,h,kind=0){
-    trees.push({x,z,h,kind})
+    const branches=Math.abs(x)<9&&z>15&&z<25?[]:null
+    trees.push({x,z,h,kind,branches})
     const colors=[[0xff9a16,0xffbc18,0xf47b10,0xffdc38],[0x52ae86,0x8ac245,0xb2d54c],[0xf1958d,0xffaea7,0xf98f68],[0xb64254,0xee6430,0xcf5652]][kind]
     const base=[x+.05*h,h*.38,z+.025*h]
     connect([x,0,z],base,h*.055,wood)
@@ -258,7 +259,8 @@ export function world(scene,lightweight,ground=bakeGround()){
       let a=j*2.41+rand()*.4,d=h*(.14+.14*rand())*(j===6?0:1)
       let b=[x+cos(a)*d*.72,h*(.46+.025*j),z+sin(a)*d*.72]
       let p=[x+cos(a)*d,h*(.55+j*.053),z+sin(a)*d]
-      connect(base,b,h*.024,wood);connect(b,p,h*.014,wood)
+      if(branches)branches.push([base,b,p])
+      else {connect(base,b,h*.024,wood);connect(b,p,h*.014,wood)}
       let r=h*(.16+rand()*.093)
       put(stone,...p,r*.46,r*.31,r*.49,pick(colors),.28,a,.04,basic,true)
       for(let k=0;k<29;k++){
@@ -294,14 +296,33 @@ export function world(scene,lightweight,ground=bakeGround()){
   for(let i=0;i<(lightweight?7000:13000);i++){
     let x=rand()*47-23.5,z=rand()*77-30
     if(Math.abs(x)<4.37||Math.abs(z)<4.4||hypot(x,z)<10.9)continue
+    const verge=Math.abs(x)<8.9&&z>12&&z<28
     if(i%13===0){
       let r=.19+rand()*.43
-      put(stone,x,.14,z,r,r*.77,r,pick([0x45764b,0x728c44,0xa5b536]),.1,x,0,basic,false)
+      const green=pick([0x45764b,0x728c44,0xa5b536])
+      if(!verge)put(stone,x,.14,z,r,r*.77,r,green,.1,x,0,basic,false)
     }
-    if(i%5===0)put(stone,x,.17+rand()*.3,z,.085,.075,.085,pick([0xffcc32,0xffeeae,0xff9360,0xfeeee9,0x9485db]),rand(),x,0,basic,false)
+    if(i%5===0){
+      const y=.17+rand()*.3,c=pick([0xffcc32,0xffeeae,0xff9360,0xfeeee9,0x9485db]), tilt=rand()
+      if(!verge)put(stone,x,y,z,.085,.075,.085,c,tilt,x,0,basic,false)
+    }
     for(let j=0;j<4;j++){
       let u=x+rand()*.25,v=z+rand()*.25,h=.15+rand()*.33
-      verts.push(u-.037,0,v,u+.04,0,v+.03,u+rand()*.23-.06,h,v+rand()*.17)
+      const lean=rand()*.23-.06,back=rand()*.17
+      if(verge){
+        const angle=2.4*j+z,dx=.017*cos(angle),dz=.017*sin(angle)
+        const tx=lean+.14*sin(angle),tz=back-.1*cos(angle)
+        const mx=u+tx*.34,my=h*.62,mz=v+tz*.34
+        verts.push(u-dx,0,v-dz,u+dx,0,v+dz,mx-dx*.74,my,mz-dz*.74,
+          mx-dx*.74,my,mz-dz*.74,u+dx,0,v+dz,mx+dx*.74,my,mz+dz*.74,
+          mx-dx*.74,my,mz-dz*.74,mx+dx*.74,my,mz+dz*.74,u+tx,h,v+tz)
+        rgb.set(pick([0x93cc51,0xc9d96a,0x82bc69,0x93c967]))
+        const r=rgb.r*.53,g=rgb.g*.62,b=rgb.b*.65
+        cols.push(.02,.09,.035,.03,.14,.052,r,g,b,
+          r,g,b,.03,.14,.052,r,g,b,r,g,b,r,g,b,rgb.r,rgb.g,rgb.b)
+        continue
+      }
+      verts.push(u-.037,0,v,u+.04,0,v+.03,u+lean,h,v+back)
       rgb.set(pick([0x95c44c,0xc9d745,0x85b85c,0x88b359]))
       cols.push(.045,.17,.05,.06,.23,.08,rgb.r,rgb.g,rgb.b)
     }

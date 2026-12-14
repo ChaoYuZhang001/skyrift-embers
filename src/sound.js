@@ -391,6 +391,15 @@ export function createSound() {
         bell(fx,t,88,.116,1.03,-pan)
         bell(fx,t+.054,95,.057,1.16,pan)
         break
+      case 'attune':
+        wind(fx,t,420,4800,.12,.27,.16,-pan)
+        bell(fx,t,76,.077,.45,-pan)
+        bell(fx,t+.082,83,.054,.4,pan)
+        break
+      case 'resonate':
+        note(fx,t,196,.118,.55,organ,.004,0,52,.35)
+        for(let i=0;i<3;i++)bell(fx,t+.069*i,[74,81,90][i],.066-.012*i,.94+i*.22,(i-1)*.62)
+        break
       case 'tell':
         note(fx,t,124,.083,.69,brass,.08,pan,311,.37)
         wind(fx,t,318,2300,.075,.71,.23,pan)

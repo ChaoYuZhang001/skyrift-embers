@@ -234,7 +234,16 @@ textarea{width:100%;user-select:text;font-size:12px;resize:vertical;margin-top:1
 #callout:empty{display:none}
 #callout:not(:empty){background:linear-gradient(90deg,transparent,#190e24aa 24%,#190e24aa 76%,transparent)}
 #ui.perfect #callout,#ui.broken #callout{color:#9bffff}
-#ui.perfect [data-action=attack],#ui.broken #guard{background:#1bc0ce;box-shadow:0 0 38px #54ffff,inset 0 0 16px #c9ffff}
+#response{position:relative;display:flex;justify-content:center;align-items:center;gap:13px;margin:0 auto;width:min(100%,254px);padding:3px 0 5px;font:600 14px/1.3 "Microsoft YaHei",sans-serif;background:linear-gradient(90deg,transparent,#0c2036e0 16%,#0c2036e0 84%,transparent);color:#96ffed}
+#response time{min-width:30px;font:700 16px/1 Georgia;color:white}
+#response span{display:inline-flex;align-items:center;gap:5px}
+#response span:last-child{color:#ffe3a2}
+#response svg{width:18px;height:18px}
+#response::after{content:'';position:absolute;bottom:0;left:10%;width:80%;height:2px;transform:scaleX(var(--remaining));background:linear-gradient(90deg,#52ffe3,#fff,#ffc761);box-shadow:0 0 6px #67ffd7}
+#ui.perfect #keys [data-action=skill]{background:#ad671e;border-color:#fff1b3;box-shadow:0 0 26px #ffc86a,inset 0 0 14px #ffedad}
+@media(max-width:900px),(max-height:550px){#response{font-size:12px;gap:8px;padding:2px 0 4px}#response svg{width:15px;height:15px}}
+@media(max-height:500px){#ui.perfect #callout{display:none}#response{margin-top:4px}}
+#ui.perfect #keys [data-action=attack],#ui.broken #guard{background:#1bc0ce;box-shadow:0 0 38px #54ffff,inset 0 0 16px #c9ffff}
 #ui.danger [data-action=dodge],#ui.leap [data-action=jump]{border-color:#fff6ae;box-shadow:0 0 25px #ffb02e,inset 0 0 16px #ff7f21}
 #ui.duel #map,#ui.duel #place,#ui.duel #task,#ui.duel .xp,#ui.duel [data-action=flight],#ui.duel nav [data-panel]:not([data-panel=settings]){display:none}
 #ui.duel #top{top:max(24px,env(safe-area-inset-top))}

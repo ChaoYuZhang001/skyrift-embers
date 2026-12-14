@@ -17,7 +17,7 @@ import {createCity} from './city.js'
 import {createParty} from './party.js'
 import {world,onLand,zone} from './world.js'
 import {createPassage} from './passage.js'
-import {createAdventure,shoreStory,prologue} from './adventure.js'
+import {createAdventure,shoreStory,prologue,counterWindow} from './adventure.js'
 import {planner} from './route.js'
 import {createSound} from './sound.js'
 import {islands,gap,clearance,platform,summit,createFlight} from './skyways.js'
@@ -194,7 +194,8 @@ let elapsed=0,panel='',cut=null,loaded=false,freezeSave=false,lastStep=0,autoYaw
 const keys=heldDirections,pulses=new Set(),held=new Set(),stick={x:0,y:0,id:null}
 let drag=null,speed=0,travel=0,anim={}
 let eclipse=0,raging=false
-let cameraCombat=duel?1:0,impact=0,hitPause=0,input,slowTime=0,trialTime=0
+let cameraCombat=duel?1:0,impact=0,hitPause=0,input,slowTime=0,trialTime=0,echoShot=0
+const echoLight={source:new T.Vector3(),flash:0,gold:0,focus:0}
 const pad=createPad({menu,trace,next,depart,note:playNote,action:id=>pulses.add(id),unlock:()=>sound.unlock()})
 let cinema,landscape,hall,current,passage
 let wind=data?.wind??0
@@ -220,7 +221,13 @@ function respawn(){
 function play(name){
  if(name==='perfect'){slowTime=.48;hitPause=.07;impact=.76}
  if(name==='shatter'){shake=.18;hitPause=.11;impact=.78}
- if(name==='reversal'){shake=.12;hitPause=.08;impact=1}
+ if(name==='reversal'||name==='resonate'){
+   echoLight.flash=1
+   echoLight.gold=Number(name==='resonate')
+   shake=max(shake,name==='reversal'?.12:.1)
+   hitPause=max(hitPause,.08)
+   impact=1
+ }
  if(name==='crash')shake=.085
  if(name==='hurt')shake=.22
  if(name==='hit'||name==='kill'){
@@ -285,7 +292,7 @@ function next(skip=false){
 }
 $('skip').onclick=()=>next(true);$('dialogue').onclick=()=>next()
 $('story').onclick=e=>{if(e.target===$('story'))next()}
-const game=createAdventure(scene,{duel,sound:play,toast,save,respawn,story},data?.a),s=game.state
+const game=createAdventure(scene,{duel,walk,sound:play,toast,save,respawn,story},data?.a),s=game.state
 const lanterns=createLanterns(scene,data?.lit,toast,play)
 const sanctuaries=createSanctuaries(scene),south=createSouth(scene)
 const party=createParty(scene,$('party'),toast)
@@ -504,7 +511,7 @@ function retry(){
  pitch=.314;zoom=5.82;lock=true
  cameraCombat=1
  raging=false;eclipse=0
- trialTime=impact=hitPause=shake=slowTime=fall=speed=dodge=0
+ echoLight.flash=echoLight.focus=echoShot=trialTime=impact=hitPause=shake=slowTime=fall=speed=dodge=0
  autoYaw=null;anim={};route=[]
  game.restartDuel(player)
  menu()
@@ -521,6 +528,7 @@ function tally(){
  $('verdict').textContent=won?'暮钟重鸣':s.verdict==='withdraw'?'离开战场':'余音渐息'
  const total=trialTime.toFixed(2)+' 秒'
  $('score').textContent='用时 '+total+'　·　伤害 '+s.damage+'\n精准闪避 '+s.parries+'　·　破防 '+s.breaks+
+   (s.lunges+s.echoes?'\n追击 '+s.lunges+'　·　震弦 '+s.echoes:'')+
    (record?'\n新纪录':best?'\n最快 '+Number(best).toFixed(2)+' 秒':'')
  menu('duelResult')
 }
@@ -802,12 +810,15 @@ function simulate(dt){
    }
  }else if(desired>.1)travel=(aimYaw??yaw)+atan2(-x,-y)
  speed+=(desired-speed)*(1-Math.exp(-dt*18))
- let actions={attack:!!(input.attack||held.has('attack')||down('KeyK')||pulses.has('attack')),skill:pulses.has('skill'),dodge:false,interact:pulses.has('interact')}
- if(pulses.has('dodge')&&!dodge&&!fall){
+ let actions={attackPressed:pulses.has('attack'),attack:!!(input.attack||held.has('attack')||down('KeyK')||pulses.has('attack')),skill:pulses.has('skill'),dodge:false,interact:pulses.has('interact')}
+ const startCounter=!indoors&&s.riposte>0&&(actions.attackPressed||actions.skill)
+ const driving=startCounter||(s.counter&&s.attack<.31)||(s.echo&&s.skill<.32)
+ if(startCounter)dodge=0
+ if(pulses.has('dodge')&&!driving&&!dodge&&!fall){
    actions.from={x:p.x,y:p.y,z:p.z}
    dodge=.001;rollAngle=desired>.1?travel:s.enemy?.boss&&!indoors?yaw+PI/2:player.rotation.y;actions.dodge=true
  }
- if(pulses.has('jump')&&!fall&&!dodge){fall=.001;play('jump')}
+ if(pulses.has('jump')&&!driving&&!fall&&!dodge){fall=.001;play('jump')}
  pulses.clear()
  if(dodge){
    const end=min(1,dodge+dt/.47)
@@ -816,15 +827,15 @@ function simulate(dt){
    player.rotation.y=turn(player.rotation.y,rollAngle,1-Math.exp(-dt*28))
    dodge=end<1?end:0
  }else{
-   if(!indoors&&s.enemy?.boss&&desired<.1&&actions.attack){
+   if(!indoors&&s.enemy?.boss&&desired<.1&&actions.attack&&!s.riposte&&!s.counter&&!s.echo){
      const dx=s.enemy.x-p.x,dz=s.enemy.z-p.z,r=hypot(dx,dz)
-     if(r>3.23&&r<(s.riposte||s.counter?12:6)){
-       const v=min(r-3.23,dt*(s.riposte||s.counter?23:5.8))/r
+     if(r>3.23&&r<6){
+       const v=min(r-3.23,dt*5.8)/r
        walk(dx*v,dz*v)
      }
    }
    let distance=speed*dt*(s.attack||s.skill?4.6:8.2)
-   if(speed>.01){
+   if(!driving&&speed>.01){
      walk(-sin(travel)*distance,-cos(travel)*distance)
      player.rotation.y=turn(player.rotation.y,travel,1-Math.exp(-dt*15))
    }
@@ -858,7 +869,7 @@ function simulate(dt){
    actions.interact=false;route=[];autoYaw=null;save()
  }
  game.update(dt,elapsed,player,actions)
- anim={speed,attack:s.attack,combo:s.combo,skill:s.skill,hurt:s.hurt,jump:fall,dodge,combat:!!s.enemy,counter:s.counter,...fly.animate(dt)}
+ anim={speed,attack:s.attack,combo:s.combo,skill:s.skill,hurt:s.hurt,jump:fall,dodge,combat:!!s.enemy,counter:s.counter,echo:s.echo,...fly.animate(dt)}
  if(duel&&s.verdict&&!cut)tally()
 }
 const pivot=new T.Vector3(),pos=new T.Vector3(),look=new T.Vector3(),aim=new T.Vector3()
@@ -872,10 +883,21 @@ function cameraFrame(dt){
  }else{
    cameraCombat+=((s.enemy?1:0)-cameraCombat)*(1-Math.exp(-dt*7))
    impact*=Math.exp(-dt*10)
-   const g=fly.glide,lift=cameraCombat*.19,ang=min(1.39,pitch+lift+g*(fly.descending?.42:.17))
+   const vsDusk=!indoors&&s.enemy?.boss
+   const shot=vsDusk&&lock?(s.counter||s.echo?1:s.riposte?.42:0):0
+   echoShot+=(shot-echoShot)*(1-Math.exp(-dt*(shot>echoShot?13:5)))
+   echoLight.flash=vsDusk?echoLight.flash*Math.exp(-dt*5.7):0
+   echoLight.focus=vsDusk?echoShot:0
+   if(vsDusk&&(echoShot>.001||echoLight.flash>.001)){
+     const d=max(.01,gap(p,s.enemy))
+     const inset=min(.55,1.54/d)
+     echoLight.source.set(s.enemy.x+(p.x-s.enemy.x)*inset,s.cast?.breakTime?1.72:2.34,s.enemy.z+(p.z-s.enemy.z)*inset)
+   }
+   const push=echoShot*min(1,camera.aspect)*clamp((zoom-3.7)/2,0,1)
+   const g=fly.glide,lift=cameraCombat*.19,ang=min(1.39,pitch+lift+g*(fly.descending?.42:.17))-.25*push
    pivot.set(p.x,1.13+p.y-(fly.flying?0:(p.y-fly.height)*.48),p.z)
    let length=zoom*(1+.33*cameraCombat)*(camera.aspect>1.92?1.09:1)
-   length+=.24*speed+.3*sin(PI*dodge)-.39*impact
+   length+=.24*speed+.3*sin(PI*dodge)-.39*impact-1.23*push
    length+=g*(max(camera.aspect<.8?10.4:7.9,zoom+1.8)-length)+fly.boost*.7
    if(indoors){
      const dx=sin(yaw)*cos(ang),dz=cos(yaw)*cos(ang)
@@ -890,11 +912,10 @@ function cameraFrame(dt){
      if(Math.abs(side)<o.r+.2)length=min(length,max(1.52,(d-Math.sqrt((o.r+.2)**2-side**2)-.25)/cos(ang)))
    }
    pos.set(p.x+length*sin(yaw)*cos(ang),pivot.y+length*sin(ang),p.z+length*cos(yaw)*cos(ang))
-   const vsDusk=!indoors&&s.enemy?.boss
-   let targetPitch=ang-.277+(vsDusk?.076:.137)*cameraCombat+g*.087+min(.4,max(0,1.24/length-.225))
+   let targetPitch=ang-.277+.068*push+(vsDusk?.076:.137)*cameraCombat+g*.087+min(.4,max(0,1.24/length-.225))
    look.set(pos.x-sin(yaw)*cos(targetPitch)*10,pos.y-sin(targetPitch)*10,pos.z-cos(yaw)*cos(targetPitch)*10)
    if(vsDusk&&lock){
-     const offset=min(1,camera.aspect*.85)*1.23*cameraCombat
+     const offset=min(1,camera.aspect*.85)*(1.23*cameraCombat+1.26*push)
      pos.x+=cos(yaw)*offset
      pos.z-=sin(yaw)*offset
      look.y+=clamp((gap(p,s.enemy)-3)*.066,0,.47)
@@ -963,7 +984,7 @@ function hud(){
  $('xp').style.width=s.xp/s.nextXp*100+'%'
  $('unspent').hidden=!s.points;showText($('unspent'),String(s.points))
  showText($('quest'),s.questTitle);showText($('objective'),s.objective)
- showText(skill,!fly.flying&&s.skillCooldown>0?s.skillCooldown.toFixed(1):'')
+ showText(skill,!fly.flying&&!s.riposte&&s.skillCooldown>0?s.skillCooldown.toFixed(1):'')
  action.hidden=!s.interact;showText(action.querySelector('span'),s.interact)
  const boss=!!s.enemy?.boss&&!indoors
  const cast=s.cast
@@ -974,7 +995,13 @@ function hud(){
    $('duelLock').setAttribute('aria-label',hint)
  }
  $('ui').classList.toggle('duskFight',boss)
- $('ui').classList.toggle('perfect',boss&&s.riposte>0)
+ const opening=boss&&s.riposte>0
+ $('ui').classList.toggle('perfect',opening)
+ $('response').hidden=!opening
+ if(opening){
+   $('response').style.setProperty('--remaining',s.riposte/counterWindow)
+   showText($('remaining'),(Math.ceil(s.riposte*10)/10).toFixed(1))
+ }
  $('ui').classList.toggle('danger',boss&&cast?.timeLeft>0&&cast.timeLeft<=.30)
  $('ui').classList.toggle('leap',boss&&cast?.move==='nova'&&cast.timeLeft<.62)
  $('ui').classList.toggle('broken',boss&&cast?.breakTime>0)
@@ -1066,7 +1093,7 @@ function frame(now){
  const memory=cinema?.memory
  const inside=indoors&&!cut?.replay
  if(!inside&&!memory)terrain.weather.reflect(renderer,camera,options.quality,!!s.enemy||!!cut?.replay)
- renderFrame(options.quality,memory?.23:inside?.51:terrain.night,cut?camera.position.distanceTo(look):0,memory||(inside?hall.scene:scene))
+ renderFrame(options.quality,memory?.23:inside?.51:terrain.night,cut?camera.position.distanceTo(look):0,memory||(inside?hall.scene:scene),!cut&&s.enemy?.boss?echoLight:null)
  if(!loaded){
    loaded=true;$('intro').hidden=true;$('ui').hidden=false;hud()
    performance.mark('world-rendered')

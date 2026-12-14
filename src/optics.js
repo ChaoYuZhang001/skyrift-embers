@@ -33,6 +33,8 @@ const finalShader=`
  uniform mat4 viewToSun;
  uniform vec2 raySpread;
  uniform float haze;
+ uniform vec3 source;
+ uniform vec3 echo;
  // March only to the nearest visible surface. Sample the same depth map as the ground.
  vec3 air(vec3 color,float z){
    if(haze<=.001||z<1.8)return color;
@@ -91,6 +93,20 @@ const finalShader=`
    if(aperture>.01)rgb=lens(rgb,z);
    if(z<32.)rgb*=contact(z);
    rgb=air(rgb,z);
+   if(echo.x>.001||echo.y>.001){
+     // Reconstruct visible surfaces. Distant scenery falls into shadow as
+     // the focus shifts to the mask and the flash reflects off the arena.
+     vec3 v=vec3((2.*st-1.)*raySpread,-1.)*z;
+     vec3 diff=v-source;
+     float r2=dot(diff,diff);
+     float distanceFade=smoothstep(7.,110.,r2);
+     float luma=dot(rgb,vec3(.2126,.7152,.0722));
+     vec3 low=mix(rgb,luma*vec3(.48,.68,1.),.43);
+     rgb=mix(rgb,low*.53,echo.x*distanceFade);
+     vec3 color=mix(vec3(.13,1.24,1.07),vec3(1.55,.69,.12),echo.z);
+     float flash=echo.y*max(0.,1./(1.+.54*r2)-.025);
+     rgb+=flash*color*(.46+min(rgb*1.9,vec3(1.3)));
+   }
    vec3 spill=texture2D(veil,st).rgb;
    rgb+=spill*(.073+night*.255);
    float l=dot(rgb,vec3(.2126,.7152,.0722));
@@ -120,7 +136,7 @@ export function createOptics(renderer,scene,camera,coarse,sun){
    })
    pass=shader(filter,{picture:null,delta:new T.Vector2(),isolate:1})
    composite=shader(finalShader,{picture:screen.texture,depthImage:screen.depthTexture,veil:blurB.texture,
-     sunlight:null,viewToSun:new T.Matrix4(),raySpread:new T.Vector2(),haze:0,
+     source:new T.Vector3(),echo:new T.Vector3(),sunlight:null,viewToSun:new T.Matrix4(),raySpread:new T.Vector2(),haze:0,
      clipPlane:new T.Vector2(camera.near,camera.far),texel:new T.Vector2(),scale:1,focus:0,aperture:0,night:0})
    quad=new T.Mesh(new T.PlaneGeometry(2,2),pass)
    quad.frustumCulled=false
@@ -131,7 +147,7 @@ export function createOptics(renderer,scene,camera,coarse,sun){
    renderer.setRenderTarget(destination)
    renderer.render(quad,lensCamera)
  }
- function render(quality,night,focus,world=scene){
+ function render(quality,night,focus,world=scene,echo=null){
    if(!supported||quality==='speed'){
      if(screen){
        screen.dispose();blurA.dispose();blurB.dispose()
@@ -165,8 +181,12 @@ export function createOptics(renderer,scene,camera,coarse,sun){
    u.haze.value=world===scene&&u.sunlight.value?Math.max(0,(sun.intensity-1.4)/2)*(1-night):0
    if(u.haze.value>0){
      u.viewToSun.value.multiplyMatrices(shadow.matrix,camera.matrixWorld)
-     u.raySpread.value.set(1/camera.projectionMatrix.elements[0],1/camera.projectionMatrix.elements[5])
    }
+   u.raySpread.value.set(1/camera.projectionMatrix.elements[0],1/camera.projectionMatrix.elements[5])
+   if(echo){
+     u.source.value.copy(echo.source).applyMatrix4(camera.matrixWorldInverse)
+     u.echo.value.set(echo.focus,echo.flash,echo.gold)
+   }else u.echo.value.set(0,0,0)
    u.night.value=night
    u.focus.value=focus
    u.aperture.value=focus?Math.min(14,h*.011)*Math.min(1,5/focus):0
