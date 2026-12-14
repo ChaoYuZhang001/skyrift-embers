@@ -16,6 +16,8 @@ if(/["'`]turns?:/i.test(game))throw Error('Unexpected TURN configuration')
 const css=await read('src/ui.css')
 const files=['three','lucide','peerjs','peerjs-js-binarypack','eventemitter3','webrtc-adapter','sdp','@msgpack/msgpack','pathfinding','heap']
 const notices=[]
+const mit=await read('node_modules/three/LICENSE')
+notices.push('qrcode-generator\nCopyright (c) 2009 Kazuhiko Arase\n'+mit.slice(mit.indexOf('Permission is hereby granted')))
 for (const name of files){
  const base='node_modules/'+name
  const lic=(await readdir(base).catch(()=>[])).find(f=>/^licen[sc]e(\.md|\.txt)?$/i.test(f))

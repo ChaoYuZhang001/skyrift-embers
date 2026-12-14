@@ -37,7 +37,7 @@ export function drawMap(canvas,player,yaw,state,friend,full=false){
  for(let m of state.markers){
    const x=X(m.x),z=Z(m.z)
    if(m.type==='shrine'&&full) continue
-   const c=({enemy:'#ff5e4b',npc:'#ffe298',relic:'#57e6ff',shrine:'#fff6cc'})[m.type]||'#ffe490'
+   const c=({enemy:'#ff5e4b',npc:'#ffe298',relic:'#57e6ff',lamp:'#68ffcc',shrine:'#fff6cc'})[m.type]||'#ffe490'
    circle(x,z,m.type==='relic'?6:9,c,'#283b49',3)
  }
  if(full){

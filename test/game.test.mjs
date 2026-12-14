@@ -6,6 +6,7 @@ import {createCity} from '../src/city.js'
 import {planner} from '../src/route.js'
 import {decode,encode} from '../src/save.js'
 import {onLand} from '../src/world.js'
+import {pack,unpack} from '../src/transfer.js'
 
 function runGame(){
  const p=new Group(),log=[]
@@ -50,6 +51,17 @@ test('full story, repeat dungeon, upgrade and reload',()=>{
  assert.equal(decode(encode({...d,x:999})),null)
  assert.equal(decode('SKY1.bad'),null)
  assert.deepEqual(createAdventure(new Scene(),{},decode(code).a).serialize(),d.a)
+})
+test('old format, border position, lamp progress and malformed links',()=>{
+ const {a}=runGame()
+ const d={v:1,x:147.3499999999,z:0,yaw:-1.8,face:.6,a:a.serialize()}
+ assert.deepEqual(decode(encode(d)),d)
+ const link=pack(d)
+ assert.ok(onLand(unpack(link).x,0))
+ assert.equal(unpack(link).lit,0)
+ assert.equal(unpack(pack({...d,lit:3})).lit,3)
+ assert.equal(unpack(link.slice(0,24)+'!'+link.slice(25)),null)
+ assert.equal(unpack('A'.repeat(50)),null)
 })
 test('race and all memory fragments',()=>{
  const {s,visit,tick,p}=runGame()

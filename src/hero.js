@@ -9,6 +9,8 @@ const umber = 0x412639, leather = 0x724038, brass = 0xbe702d, gold = 0xffc666
 const light = 0xffe8a1, shell = 0xece7cf, pearl = 0xfbfbf2, ice = 0xcee1ee
 const flesh = 0xebae87, blush = 0xcc7964, ruby = 0xb0122f, red = 0xf02b38
 const mint = 0x53ffee
+const polished = new Set([gold,brass,light,shell,steel,mint])
+const silver = new Set([ice,pearl,0x91acca,0xe3ecf2,0xabbedb,0x92accc,0xd8e5f5,0xfaf5ec,0xfff8e4,0xe6effc,0xfff9ea])
 const colors = new Map()
 function linear(c) {
   if (!colors.has(c)) colors.set(c, new T.Color(c))
@@ -27,11 +29,13 @@ function joint(parent, name, x = 0, y = 0, z = 0) {
 class Form {
   pos = []
   rgb = []
+  finish = []
   indices = []
   point(x, y, z, color, value) {
     const c = linear(color)
     this.pos.push(x, y, z)
     this.rgb.push(c.r * value, c.g * value, c.b * value)
+    this.finish.push(polished.has(color)?1:0,silver.has(color)?1:0,color===mint?1:0)
   }
   bridge(n) {
     const start = this.pos.length / 3 - n * 2
@@ -89,6 +93,7 @@ class Form {
     const geo = new T.BufferGeometry()
     geo.setAttribute('position', new T.Float32BufferAttribute(this.pos, 3))
     geo.setAttribute('color', new T.Float32BufferAttribute(this.rgb, 3))
+    geo.setAttribute('finish',new T.Uint8BufferAttribute(this.finish,3))
     geo.setIndex(this.indices)
     geo.computeVertexNormals()
     const mesh = new T.Mesh(geo, material)
@@ -99,72 +104,286 @@ class Form {
   }
 }
 
+// Different finishes on the same draw call. The soft sky stripe in reflected
+// view space catches the gold edges even when facing away from the sun.
+function costumeMaterial() {
+  const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:.67,metalness:.035,side:T.DoubleSide})
+  mat.onBeforeCompile = shader => {
+    shader.vertexShader='attribute vec3 finish; varying vec3 vFinish;\n'+shader.vertexShader
+      .replace('#include <begin_vertex>','#include <begin_vertex>\n vFinish = finish;')
+    shader.fragmentShader='varying vec3 vFinish;\n'+shader.fragmentShader
+      .replace('#include <metalnessmap_fragment>',`
+        #include <metalnessmap_fragment>
+        roughnessFactor -= 0.34 * vFinish.x + 0.18 * vFinish.y;
+        metalnessFactor += 0.37 * vFinish.x;
+      `)
+      .replace('#include <opaque_fragment>',`
+        vec3 viewDir = normalize(vViewPosition);
+        float rim = 1.0 - saturate(dot(normal,viewDir));
+        vec3 reflected = reflect(-viewDir,normal);
+        float stripe = dot(reflected,vec3(0.26,0.96,0.0));
+        float glint = pow(max(0.0,1.0-abs(stripe-0.44)),23.0);
+        vec3 reflection = mix(vec3(0.11,0.085,0.07),vec3(0.54,0.69,0.84),smoothstep(-0.15,0.14,stripe));
+        outgoingLight += vFinish.x * (diffuseColor.rgb*(reflection*0.68+glint*0.64) + vec3(0.15*rim*rim));
+        outgoingLight += vFinish.z * vec3(0.05,0.61,0.42);
+        float shine = pow(max(0.0,1.0-abs(normal.y-0.39)),8.0);
+        outgoingLight += vFinish.y * (vec3(0.13,0.17,0.22)*rim*rim + vec3(0.19,0.19,0.15)*shine);
+        #include <opaque_fragment>
+      `)
+  }
+  return mat
+}
+
+// The face is a curved continuous surface. The canvas coordinates here use
+// millimetres, with the brow and lips anchored to the sculpted features.
+function portrait() {
+  if (typeof document === 'undefined') return {map:null}
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 384
+  const c = canvas.getContext('2d')
+  const map = new T.CanvasTexture(canvas)
+  map.colorSpace = T.SRGBColorSpace
+  const fill = (d,color) => {
+    c.fillStyle = color
+    c.fill(new Path2D(d))
+  }
+  const stroke = (d,color,w) => {
+    c.strokeStyle = color
+    c.lineWidth = w
+    c.stroke(new Path2D(d))
+  }
+  const radial = (x,y,w,h,color) => {
+    c.save()
+    c.translate(x,y)
+    c.scale(w,h)
+    const g = c.createRadialGradient(0,0,0,0,0,1)
+    g.addColorStop(0,color)
+    g.addColorStop(1,color.slice(0,7)+'00')
+    c.fillStyle = g
+    c.fillRect(-1,-1,2,2)
+    c.restore()
+  }
+  let previous = -1
+  function paint(t, mood, hurt) {
+    const phase = t%11.57
+    const blink = start => {
+      const x = phase-start
+      if (x<0 || x>.206) return 0
+      return min(1,x/.062,(.206-x)/.118)
+    }
+    const shut = max(blink(2.1),blink(5.56),blink(5.91)*.78,blink(10.34),hurt*.94)
+    const open = 1-Math.round(8*shut)/8
+    const focus = Math.round(mood*3)
+    const gaze = focus ? 0 : phase<2.1 ? 0 : phase<5.56 ? 2 : phase<10.34 ? -1 : 1
+    const key = (open*8*4+focus)*5 + gaze + 1
+    if (key===previous) return
+    previous = key
+    c.setTransform(1.6,0,0,-1.6,192,352)
+    c.fillStyle = '#f6b995'
+    c.fillRect(-120,-20,240,240)
+    radial(0,100,85,134,'#ffdcc1')
+    radial(0,0,70,30,'#b6766966')
+    radial(0,63,23,18,'#de8063aa')
+    radial(0,46,7,9,'#713c3544')
+    radial(0,19,18,5,'#713c3544')
+    radial(0,36,32,17,'#ba414737')
+    radial(0,72,5,27,'#fff5d7b0')
+    for (const s of sides) {
+      c.save()
+      c.scale(s,1)
+      radial(57,76,36,21,'#ed735e6d')
+      radial(41,108,31,17,'#68324874')
+      radial(41,93,26,10,'#a655515f')
+      radial(39,85,23,3,'#ffe2c3e0')
+      radial(10,60,6,3,'#98473bbc')
+      radial(8,61,3,1.4,'#682d30bf')
+      const iris = 38+s*gaze
+      const up = 93.6+open*(17-focus*.87)
+      const arch = 94+open*5
+      const line = 'M15 97 Q31 '+up+' 47 '+up+' Q59 '+up+' 65 '+(arch+4)
+      const eye = line+' Q53 90 36 91 Q20 92 15 97'
+      if(open>.01) {
+        const sclera = c.createLinearGradient(0,92,0,112)
+        sclera.addColorStop(0,'#ffefe6')
+        sclera.addColorStop(.49,'#fffdf6')
+        sclera.addColorStop(1,'#797587')
+        fill(eye,sclera)
+        c.save()
+        c.clip(new Path2D(eye))
+        c.translate(iris,101)
+        const irisColor = c.createLinearGradient(0,-11,0,11)
+        irisColor.addColorStop(0,'#8affe7')
+        irisColor.addColorStop(.38,'#219999')
+        irisColor.addColorStop(.72,'#163957')
+        irisColor.addColorStop(1,'#100e2b')
+        const circle = (x,y,r,color) => {
+          c.beginPath()
+          c.arc(x,y,r,0,tau)
+          c.fillStyle = color
+          c.fill()
+        }
+        circle(0,0,11.5,'#262139')
+        circle(0,0,10,irisColor)
+        for (let i=0; i<10; i++) {
+          const a = i*.27+.24
+          stroke('M'+(cos(a)*6)+' '+(-sin(a)*6)+' L'+(cos(a)*9)+' '+(-sin(a)*9),'#d2ffcd99',.55)
+        }
+        circle(0,.8,5.4,'#11122a')
+        circle(3.5*s,4,3.25,'#f2ffff')
+        circle(-4*s,-4,1.6,'#d5ffff')
+        c.restore()
+      }
+      stroke('M18 95 Q43 85 61 98','#824f4c',1.1)
+      stroke('M19 102 Q39 '+(up+12)+' 62 '+(arch+10),'#b063509e',1.8)
+      fill(line+' L73 '+(arch+10)+' Q64 '+(arch+1)+' 50 '+(up-1.9)+' Q34 '+(up-3)+' 15 97','#241932')
+      stroke(line,'#251a2d',2.1)
+      stroke('M53 '+(up-1)+' L69 '+(arch+12),'#2f1b32',1.05)
+      fill('M14 '+(122-focus*1.8)+' Q44 136 58 130 L74 124 Q42 130 20 '+(118-focus*1.7)+' Z','#62464a')
+      stroke('M17 '+(121-focus*1.6)+' Q44 134 61 129','#a78472',1.2)
+      c.restore()
+    }
+    fill('M-23 35 Q-12 37 -6 39 L0 37 L6 39 Q13 36 23 35 Q0 20 -23 35','#dc8675')
+    stroke('M-23 36 Q-17 34 -10 34 Q0 32 9 34 Q17 34 22 37','#6b3640',1.7)
+    radial(1,29,9,2,'#ffe2c1')
+    map.needsUpdate = true
+  }
+  paint(0,0,0)
+  return {map,paint}
+}
+
+function sculptFace(head) {
+  const {map,paint} = portrait()
+  const face = new Form(), uv = []
+  // Chin, jaw, cheeks, brow and forehead cross sections.
+  const shape = [[-8,11,27,-67],[0,30,60,-43],[12,47,71,-37],[34,67,87,-23],
+    [57,80,92,-17],[79,90,99,-11],[99,95,98,-10],[126,99,104,-5],
+    [161,99,104,0],[213,80,87,0],[242,19,18,0]]
+  const sections = 52
+  let j=0
+  for (let y=-8; y<=242; y+=5) {
+    while (y>shape[j+1][0]) j++
+    const a=shape[j], b=shape[j+1], f=(y-a[0])/(b[0]-a[0])
+    const r=a[1]*(1-f)+b[1]*f, depth=a[2]*(1-f)+b[2]*f, z=a[3]*(1-f)+b[3]*f
+    for (let i=0;i<sections;i++) {
+      const angle = tau*i/sections
+      const x = r*sin(angle), front = max(0,cos(angle))
+      const bump = (xc,yc,w,h) => Math.exp(-(((abs(x)-xc)/w)**2 + ((y-yc)/h)**2))
+      const anatomy = 13*bump(0,71,10,13)+7*bump(0,88,12,25)+4*bump(10,64,8,6)
+        + 3*bump(0,33,24,7)+3*bump(0,11,26,8)+5*bump(51,79,30,15)
+        + 4*bump(38,123,31,10)-2*bump(37,102,27,12)
+      const shade = 1-.17*bump(36,111,23,13)-.19*bump(0,59,16,6)-.15*bump(0,20,19,4)
+      face.point(x*.001,y*.001,(z-depth*cos(angle)-front*anatomy)*.001,map?0xffffff:flesh,shade)
+      uv.push(.5+x/240,(y+20)/240)
+    }
+    if(y>-8) face.bridge(sections)
+  }
+  const material = new T.MeshStandardMaterial({map,vertexColors:true,side:T.DoubleSide,roughness:.74})
+  const mesh=face.mesh(head,material)
+  mesh.name='Portrait'
+  mesh.geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
+  return paint
+}
+
 function sculptHead(head, material) {
+  const paint = sculptFace(head)
   const a = new Form()
-  a.loft(flesh, [
-    [-.008,.016,.031,0,-.066,.68], [.012,.05,.073,0,-.036,.8],
-    [.054,.082,.092,0,-.017], [.105,.1,.099,0,-.009],
-    [.161,.1,.103], [.214,.08,.088], [.242,.02,.025]
-  ], 18)
-  a.loft(flesh, [[.057,.01,.01,0,-.1,.72],[.069,.012,.021,0,-.103],[.123,.007,.005,0,-.103]], 8)
-  a.seam(0x9e4b45,.0026,[[-.018,.034,-.105],[0,.032,-.109],[.018,.035,-.105]])
   for (const s of sides) {
     a.oval(flesh,s*.092,.088,.003,.016,.036,.021)
     a.oval(blush,s*.102,.085,.002,.009,.019,.014)
     a.oval(gold,s*.103,.058,.002,.009,.01,.01)
     a.gem(s*.105,.033,.002,.009)
-    a.oval(shell,s*.04,.097,-.098,.022,.009,.006)
-    a.oval(0x1d606a,s*.038,.097,-.105,.008,.009,.003)
-    a.oval(ink,s*.038,.097,-.108,.004,.006,.002)
-    a.oval(pearl,s*.042,.1,-.11,.002,.002,.001)
-    a.seam(ink,.003,[[s*.018,.1,-.109],[s*.036,.106,-.106],[s*.056,.106,-.098],[s*.066,.109,-.091]])
-    a.seam(steel,.004,[[s*.017,.12,-.11],[s*.045,.13,-.104],[s*.064,.129,-.092]])
   }
   a.loft(0x91acca, [
     [.045,.072,.057,0,.044,.6], [.1,.11,.091,0,.034,.8],
-    [.166,.119,.122,0,.013], [.218,.104,.109,0,.012], [.26,.04,.047,0,.002]
-  ], 16)
-  // Layers fan away from the part, breaking the silhouette around the nape.
-  for (let row = 0; row < 2; row++) {
-    for (let j = -7; j <= 7; j++) {
-      const th = (j + row*.34) * .285
+    [.173,.115,.109,0,.016], [.218,.091,.096,0,.012], [.253,.034,.058,0,.002]
+  ], 22)
+  // Small cubic guides let individual locks lift away from the crown and curl.
+  function lock(color,guide,axis=[1,0,0],thin=false) {
+    const path=[]
+    for(let i=0;i<guide.length-1;i++) {
+      const b=guide[i],c=guide[i+1],before=guide[max(0,i-1)],after=guide[min(guide.length-1,i+2)]
+      for (const t of [0,.5]) {
+        const p = b.map((v,k)=>v+.5*t*((c[k]-before[k])+t*((2*before[k]-5*v+4*c[k]-after[k])+
+          t*(3*(v-c[k])+after[k]-before[k]))))
+        p[5]=.84+.24*sin((i+t)*PI/(guide.length-1))
+        path.push(p)
+      }
+    }
+    path.push(guide[guide.length-1])
+    a.strand(color,path,thin?4:7,axis)
+  }
+  for (let row=0;row<2;row++) {
+    for (let j=-6;j<=6;j++) {
+      const th = (j + row*.41) * .294
       const x = sin(th), z = cos(th)
       const k = sin(j*47 + row*71)
-      const y = .068 + row*.058 + .017*k
+      const y = .047 + row*.052 + .023*k
       const tone = (j + row + 8) % 3
-      const color = row === 1 ? [0xfaf9ef,ice,0xe3ecf2][tone] : [0xabbedb,ice,0x92accc][tone]
-      const r = .118 + row*.011
-      a.strand(color, [
-        [-.022,.242 + row*.021,.009,.015,.008],
-        [x*.078,.239 + row*.012,z*.082+.017,.041,.019],
-        [x*r,.168 + row*.025,z*r+.017,.037,.023],
-        [x*r+.009,.112 + row*.044,z*(r+.003)+.02,.03,.018,.88],
-        [x*(r-.012)+.019,y-.031,z*(r+.006)+.035,.02,.013,.84],
-        [x*(r+.017)+.031,y-.072,z*(r+.039)+.053+k*.022,.0005,.0005,1.1],
-      ], 6, [z, 0, -x])
+      const color = row ? [pearl,ice,0xe3ecf2][tone] : [0xabbedb,ice,0x92accc][tone]
+      const r = .112 + row*.011
+      const axis = [z,0,-x]
+      const points = [
+        [-.026,.238 + row*.018,.002,.011,.009],
+        [x*.065-.006,.231+row*.011,z*.066+.017,.037,.026],
+        [x*r,.168 + row*.019,z*r+.012,.034,.02],
+        [x*(r-.003)+.012,.114 + row*.035,z*(r+.003)+.019,.031,.018],
+        [x*(r-.011)+.018,y+.018,z*(r-.001)+.035,.019,.013],
+        [x*(r+.017)+.034,y-.048,z*(r+.014)+.052+k*.025,.0004,.0004],
+      ]
+      lock(color,points,axis)
+      if(row) {
+        lock(j%2 ? 0xfff8e4 : 0xe6effc,points.map(([px,py,pz,w,d],i)=>[
+          px+x*d+z*w*.33,py+.004+k*.006,pz+z*d-x*w*.33,w*.085,d*.074
+        ]),axis,true)
+        if (j%2) lock(ice,[
+          [x*.108,.192,z*.115,.006,.004],
+          [x*.133,.143,z*.133+.033,.005,.004],
+          [x*.121+.022,.084,z*.127+.047,.003,.003],
+          [x*.174+.028,y-.071,z*.183+.068,.0003,.0003],
+        ],axis,true)
+      }
     }
   }
-  for (const s of sides) {
-    for (let j = 0; j < 4; j++) {
-      const k = j*.016
-      a.strand(j%2 === 0 ? ice : pearl, [
-        [-.02,.254,0,.017,.014],
-        [s*(.06-k),.235,-.075,.041,.028],
-        [s*(.1-k),.176,-.072-k,.029,.019],
-        [s*(.116-k),.111+j*.015,-.061-k,.016,.012,.93],
-        [s*(.101-k),.021+j*.032,-.073-k,.001,.001,.75],
-      ])
+  for(const s of sides) {
+    for(let j=0;j<4;j++) {
+      const u=j/3
+      const points=[
+        [-.019,.245,-.024,.024,.016],
+        [s*(.07-.048*u)-.009,.222+.015*u,-.074-.013*u,.037,.027],
+        [s*(.101-.047*u),.169+.026*u,-.066-.044*u,.028,.019],
+        [s*(.109-.041*u),.108+.051*u,-.057-.053*u,.015,.014],
+        [s*(.097-.028*u),.034+.084*u,-.081-.032*u,.0005,.0005]
+      ]
+      lock([ice,pearl,0xd8e5f5,0xfaf5ec][j],points)
+      lock(0xfff9ea,points.map(([x,y,z,w,d],i)=>[x+w*.28,y+.003,z-d,w*.076,d*.055]),[1,0,0],true)
     }
-    a.strand(gold, [
-      [s*.109,.132,-.055,.008,.009],
-      [s*.126,.156,-.016,.011,.018],
-      [s*.135,.19,.015,.008,.015],
-      [s*.146,.227,.049,.001,.001]
-    ])
-    a.gem(s*.125,.146,-.045,.013)
+    lock(ice,[[s*.105,.175,-.037,.01,.008],[s*.12,.126,-.051,.008,.008],
+      [s*.114,.074,-.094,.004,.004],[s*.109,.008,-.068,.0003,.0003]])
+    for(let j=0;j<3;j++) {
+      const h = j*.021
+      a.strand(j===1?light:gold, [
+        [s*.109,.116,-.06,.002,.002],
+        [s*.131,.129+h*.34,-.058+h,.01,.009],
+        [s*.143,.151+h*.44,-.041+h,.012,.012],
+        [s*(.161-h*.4),.184+h,-.015+h,.0004,.0004]
+      ],6,[0,1,0])
+    }
+    a.gem(s*.128,.135,-.067,.011)
   }
-  a.strand(pearl, [[-.033,.239,.024,.017,.014],[-.056,.284,-.021,.015,.012],[-.08,.285,-.047,.001,.001]])
-  a.mesh(head, material)
+  lock(pearl,[[-.029,.252,-.016,.01,.011],[-.036,.254,-.064,.019,.019],
+    [.002,.222,-.104,.021,.017],[.014,.182,-.126,.017,.011],[-.008,.143,-.133,.0001,.0001]])
+  lock(ice,[[-.044,.238,-.092,.008,.009],[-.021,.226,-.119,.009,.007],
+    [-.004,.185,-.13,.006,.005],[-.031,.125,-.121,.0002,.0002]])
+  lock(ice,[[-.031,.237,.012,.017,.009],[-.038,.273,-.008,.012,.008],[-.068,.279,-.013,.008,.007],
+    [-.099,.26,-.037,.0005,.0005]])
+  lock(pearl,[[-.014,.248,.041,.01,.009],[.01,.268,.067,.007,.006],[.039,.264,.101,.0004,.0004]])
+  const hair=a.mesh(head,material)
+  hair.name='Wind-swept locks'
+  return (t,mood,hurt,wind)=>{
+    paint?.(t,mood,hurt)
+    hair.rotation.x=.014*sin(t*3.2)-wind*.086
+    hair.rotation.z=.012*sin(t*2.2)+wind*.018*sin(t*8)
+  }
 }
 
 function sculptBody(chest, material) {
@@ -186,8 +405,10 @@ function sculptBody(chest, material) {
     a.seam(brass,.006,[[s*.015,.342,-.153],[s*.068,.358,-.15],[s*.096,.397,-.144]])
     a.seam(gold,.004,[[s*.013,.332,-.155],[s*.061,.338,-.15],[s*.085,.363,-.149]])
     a.oval(light,s*.105,.397,-.145,.011,.011,.008)
-    a.oval(leather,s*.164,.086,.012,.055,.065,.078)
-    a.oval(brass,s*.171,.09,-.055,.018,.018,.01)
+    a.oval(umber,s*.164,.086,.012,.052,.065,.078)
+    a.oval(leather,s*.17,.112,-.037,.044,.041,.044)
+    a.oval(brass,s*.171,.09,-.08,.014,.014,.008)
+    a.seam(brass,.005,[[s*.16,.104,-.087],[s*.115,.054,-.122],[s*.07,.047,-.132],[0,.101,-.146]])
   }
   a.gem(0,.398,-.157,.036)
   a.loft(umber, [[.063,.18,.134],[.084,.18,.134],[.18,.164,.12],[.183,.166,.125]],16)
@@ -221,7 +442,7 @@ function sculptBody(chest, material) {
 }
 
 function sculptArm(chest, material, s) {
-  const upper = joint(chest,'Shoulder',s*.226,.443,0)
+  const upper = joint(chest,'Shoulder',s*.22,.443,0)
   const lower = joint(upper,'Elbow',0,-.295,0)
   const palm = joint(lower,'Palm',0,-.301,-.008)
   const a = new Form()
@@ -232,8 +453,9 @@ function sculptArm(chest, material, s) {
     const shift = s*(.016 + i*.006), tilt = s*(.012+i*.009)
     a.loft(i===2 ? shell : lapis,[
       [y,.09,.109,shift,0,.68,tilt],[y+.045,.091,.12,shift,0,1,tilt],
-      [y+.088,.066,.094,shift,0,1.08,tilt],[y+.105,.006,.015,shift]
-    ],12)
+      [y+.081,.071,.094,shift,0,1.08,tilt],[y+.096,.042,.064,shift,0,1.08,tilt*.62],
+      [y+.105,.003,.005,shift]
+    ],18)
     a.loft(i===2 ? gold : brass,[
       [y,.091,.112,shift,0,.92,tilt],[y+.013,.096,.122,shift,0,1.17,tilt],
       [y+.024,.092,.115,shift,0,.98,tilt]
@@ -242,6 +464,8 @@ function sculptArm(chest, material, s) {
   for(const f of sides) {
     a.seam(gold,.008,[[0,.059,f*.072],[s*.053,.048,f*.11],[s*.105,.057,f*.088],[s*.157,.109,f*.039]])
     a.oval(light,s*.048,-.032,f*.118,.009,.009,.008)
+    a.seam(brass,.004,[[s*.097,.021,f*.083],[s*.114,.031,f*.063],[s*.136,.059,f*.032]])
+    a.gem(s*.059,.033,f*.12,.015)
   }
   a.strand(gold,[[s*.102,.011,0,.018,.065],[s*.135,.064,0,.02,.05],[s*.163,.12,.015,.001,.001]])
   a.loft(gold,[[-.256,.068,.073],[-.244,.069,.074]],12)
@@ -361,6 +585,21 @@ function brocade() {
     draw('M36 704 L27 679 L36 638 L46 679 Z')
     draw('M181 359 L190 380 L181 400 L170 380 Z')
     draw('M160 546 L178 576 L160 596 L142 576 Z',4)
+    draw('M122 156 Q156 109 184 90 Q223 54 222 138 Q222 180 202 202',2)
+    draw('M200 103 Q214 115 197 149 L190 130 Z')
+    draw('M199 335 Q125 420 209 476 Q232 502 191 550 Q167 571 180 604',2.4)
+    draw('M146 539 Q66 526 65 644 Q65 702 104 684 C126 673 98 635 85 663',2.4)
+    draw('M109 725 Q143 684 125 656 Q107 627 138 598 Q93 617 114 657 Q134 690 109 725')
+    draw('M64 713 Q37 658 64 583 Q30 607 45 666 Z')
+    draw('M127 779 Q144 796 152 759 Q156 797 143 808 Z')
+    draw('M166 923 Q172 896 188 896 Q169 883 166 861 Q163 883 146 896 Q163 896 166 923')
+    draw('M178 452 Q196 488 175 505 Q168 481 178 452')
+    for(let i=0;i<14;i++) {
+      ctx.save()
+      ctx.translate(224,29+69*i)
+      draw('M0 -15 L5 0 L0 15 L-5 0 Z',1.7,'#ffd784b0')
+      ctx.restore()
+    }
     for(let j=0;j<6;j++) {
       ctx.fillStyle = '#ffc456'
       ctx.fillRect(176,673+j*29,4,7)
@@ -380,7 +619,7 @@ function brocade() {
 }
 
 function mantle(chest) {
-  const cols = 16, rows = 24
+  const cols = 24, rows = 32
   const geo = new T.BufferGeometry()
   const pos = new T.BufferAttribute(new Float32Array((cols+1)*(rows+1)*6), 3)
   pos.setUsage(T.DynamicDrawUsage)
@@ -406,7 +645,29 @@ function mantle(chest) {
   geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3))
   geo.setIndex(indices)
   geo.boundingSphere = new T.Sphere(V(0,-.47,.39),1.4)
-  const mat = new T.MeshStandardMaterial({vertexColors:true,map:brocade(),side:T.DoubleSide,roughness:.78,emissive:0x300104})
+  const mat = new T.MeshStandardMaterial({vertexColors:true,map:brocade(),side:T.DoubleSide,roughness:.8,emissive:0x280104})
+  mat.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <metalnessmap_fragment>',`
+        #include <metalnessmap_fragment>
+        float thread = smoothstep(0.064,0.24,diffuseColor.g);
+        roughnessFactor -= 0.42 * thread;
+        metalnessFactor += 0.29 * thread;
+      `)
+      .replace('#include <opaque_fragment>',`
+        vec3 viewDir = normalize(vViewPosition);
+        float rim = pow(1.0 - saturate(dot(normal,viewDir)),2.2);
+        outgoingLight += vec3(0.32,0.039,0.025) * rim;
+        float shine = 0.24 + 0.54 * pow(max(0.0,1.0-abs(normal.y+normal.x*0.4-0.22)),6.0);
+        outgoingLight += thread * shine * vec3(1.0,0.57,0.16);
+        #ifdef USE_MAP
+          vec2 weaveUV=vMapUv*vec2(812.0,1420.0);
+          float fade = 1.0-smoothstep(0.9,3.2,max(fwidth(weaveUV).x,fwidth(weaveUV).y));
+          outgoingLight *= 1.0+fade*0.053*sin(weaveUV.x+weaveUV.y)*sin(weaveUV.y-weaveUV.x);
+        #endif
+        #include <opaque_fragment>
+      `)
+  }
   const cloth = new T.Mesh(geo,mat)
   cloth.position.set(0,.467,.162)
   cloth.castShadow = true
@@ -418,22 +679,25 @@ function mantle(chest) {
     for(const s of sides) {
       for(let j=0;j<=rows;j++) {
         const v = j/rows, vv = v*v
-        const split = max(0,(v-.52)/.48)
-        const wave = sin(t*3.3 - v*6 + flow*1.5)
-        const wind = (.118 + flow*.075) * vv + (.064*wave + .018*sin(t*7 - v*9))*v
-        const shift = (wind - turn*.48*vv) * 1.18
+        const split = max(0,(v-.59)/.41)
+        const phase = t*3.3 - v*6 + flow*1.5
+        const wave = sin(phase)
+        const wind = (.155 + flow*.078) * vv + (.10*wave+.032*sin(t*5.1-v*9))*v
+        const shift = wind - turn*.52*vv
+        const twist = split*split*sin(t*4-v*3+s*1.8)
+        const gap = (.095 + flow*.095 + .046*sin(t*3+s))*pow(split,1.47)
+        const spread = .212+v*.123+vv*(.073+flow*.042) + wave*vv*.034
         for(let i=0;i<=cols;i++) {
           const u = i/cols
           const m = u*s
-          const tail = .11-.195*abs(u-.32) - .035*u + s*.044*split
-          const length = v*1.02 + vv*(tail + .035*cos(m*8+t*2 - v*7))
-          const spread = .21+v*.136+vv*(.068+flow*.04) + wave*vv*.028
-          const gap = (.109 + flow*.17 + .036*sin(t*3+s))*pow(split,1.47)
-          const x = m*spread + s*gap + shift
-          const y = -length*(1-.43*flow) - v*u*.023 + .04*vv*sin(t*4 - 7*v + m*3)
-          const z = -.058*u*u + v*.21 + flow*.64*v + .052*sin(3*v)
-            + (.033+vv*.029)*sin(m*13+2*v+.46*wave)
-            + .066*vv*sin(t*5-7*v+m*4) + .028*vv*sin(t*9-11*v+11*m)
+          const tail = .112-.235*abs(u-.37) - .046*u + s*.07*split
+          const length = v*1.061 + vv*(tail + .025*cos(m*8+t*2 - v*7))
+          const x = m*spread + s*gap + shift + .056*twist
+          const y = -length*(1-.37*flow) - v*u*.023 + .07*vv*sin(t*4-7*v+m*3)+.076*twist*u
+          const z = -.057*u*u + v*.235 + flow*.68*v + .051*sin(3*v)
+            + (.025+vv*.042)*sin(m*13+2*v+.46*wave)
+            + .084*vv*sin(t*5-7*v+m*4) + .024*vv*sin(t*7-11*v+11*m)
+            + .009*sin(27*m-2*v+wave) + .122*twist*u
           pos.setXYZ(n++,x,y,z)
         }
       }
@@ -476,8 +740,8 @@ export function createHero() {
   const hips = joint(rig,'Pelvis',0,.935,0)
   const chest = joint(hips,'Spine')
   const head = joint(chest,'Head',0,.568,-.028)
-  const material = new T.MeshStandardMaterial({vertexColors:true,roughness:.59,metalness:.07,side:T.DoubleSide})
-  sculptHead(head,material)
+  const material = costumeMaterial()
+  const expression = sculptHead(head,material)
   sculptBody(chest,material)
   const arms = sides.map(s => {
     const arm = sculptArm(chest,material,s)
@@ -486,36 +750,45 @@ export function createHero() {
   })
   const legs = sides.map(s => sculptLeg(hips,material,s))
   const cape = mantle(chest)
-  let pace = 0, gait = 0, flow = 0
+  let pace = 0, gait = 0, flow = 0, turn = 0, yaw = null
   function update(t,dt,state={}) {
     const speed = clamp(state.speed), attack = clamp(state.attack), skill = clamp(state.skill)
     const hurt = sin(PI*clamp(state.hurt)), dodge = sin(PI*clamp(state.dodge))
     const air = sin(PI*clamp(state.jump))
     const motion = min(.08,max(0,dt))
     gait += (speed-gait)*(1-Math.exp(-14*motion))
-    pace = (pace + motion*(6+7*gait)) % tau
+    const delta = root.rotation.y-(yaw??root.rotation.y)
+    yaw = root.rotation.y
+    const angular = Math.atan2(sin(delta),cos(delta))
+    turn += (T.MathUtils.clamp(angular/max(.01,motion)*.18,-1,1)-turn)*(1-Math.exp(-7*motion))
+    pace = (pace + motion*(6+7.4*gait)) % tau
     const stride = gait*(1-dodge)*(1-air)
     const step = sin(pace)*stride
     const cast = pow(max(0,sin(skill*PI)),.78)
     const hit = sin(attack*PI)
     const lunge = hit*Math.tanh(11*(attack-.33))
     const thrust = max(0,lunge)
-    const breath = sin(t*2.4)
+    const breath = sin(t*2.14+.22*sin(t*.83))
+    const rest = (1-stride)*(1-cast)*(1-hit)*(1-air)*(1-dodge)
+    const sway = (.023*sin(.82*t)+.014*sin(.49*t))*rest
     flow += (clamp(.7*gait+.6*air+.86*dodge+.4*hit+.5*cast)-flow)*(1-Math.exp(-9*motion))
     hips.position.y = .926 - .039*stride - .034*stride*cos(pace*2)
       - .24*dodge - .045*hurt - .057*cast - .043*hit
-    hips.position.x = .012*step
-    hips.rotation.y = -.12*step
+    hips.position.x = .012*step+sway
+    hips.rotation.y = -.12*step + sway
     chest.rotation.set(-.015-.018*breath-.23*stride-.49*dodge-.12*air+.23*hurt-.15*thrust+.068*cast,
-      step*.32+.49*lunge+.025*sin(t*1.86), -.03*step + .1*dodge - .07*hurt+.065*hit)
-    head.rotation.set(.02+.22*stride+.25*dodge+.042*sin(t*1.6),-.16*step+.08*sin(t*.79)-.35*lunge,.022*breath)
+      step*.32+.49*lunge+.025*sin(t*1.86)+turn*.13,
+      -.03*step + .1*dodge - .07*hurt+.065*hit + turn*.18 - sway*1.42)
+    head.rotation.set(.02+.22*stride+.25*dodge+.035*sin(t*1.6),
+      -.16*step+.11*sin(t*.79)-.35*lunge+turn*.16,.022*breath-turn*.11)
     // Drive the ankle through its contact patch, then solve both leg segments.
     // At full extension the runner leaves the ground for the flight phase.
     const spread = .077+.12*cast+.06*dodge
     for (const {s,thigh,calf,foot} of legs) {
       const recovery = max(0,s*cos(pace))
       const toe = -.83*stride*recovery+.125*step*s-.56*air
-      const reach = .475*step*s + s*(.047*(1-stride)+.186*hit+.088*cast+.249*air+.113*dodge)
+      const contact = .475*step*(1+.263*cos(pace)**2)*(1-.39*max(hit,cast))
+      const reach = contact*s + s*(.047*(1-stride)+.186*hit+.088*cast+.249*air+.113*dodge)
       const lift = .245*stride*recovery*recovery + (s>0?.24:.103)*air
       const sole = .102*cos(toe)-.058*sin(toe)+.137*abs(sin(toe))
       const height = max(.22,(hips.position.y-.008-sole-lift)/cos(spread))
@@ -530,12 +803,13 @@ export function createHero() {
     for (const {s,upper,lower,magic} of arms) {
       const punch = s>0 ? hit : 0
       const extend = s>0 ? thrust : 0
-      const spread = .18+.043*breath+stride*.063+air*.72+.41*dodge
-      upper.rotation.set(-.225-.13*stride-.7*step*s-.68*dodge+.43*air
+      const spread = .163+.025*breath+stride*.075+air*.72+.41*dodge
+      upper.position.y = .434+.008*breath+.016*stride*cos(pace)*s+.015*cast
+      upper.rotation.set(-.225-.13*stride-.77*step*s-.68*dodge+.43*air+.076*s*rest
         + (s>0?1.51*lunge:-.38*lunge) + .48*cast + .19*hurt,
         s*(.11+.13*stride+.18*air-.2*cast)+.43*thrust, s*(spread+.2*hit+1.14*cast-.2*extend))
-      lower.rotation.set(.35+.66*stride+.48*dodge+.49*air+.24*hurt+.83*punch-.78*extend+.54*cast,
-        -.12*s, -.087*s)
+      lower.rotation.set(.35+.75*stride-.16*step*s+.48*dodge+.49*air+.24*hurt+.83*punch-.78*extend+.54*cast,
+        -.12*s, -.087*s + sway)
       const power = max(cast,s>0?hit:0)
       magic.visible = power>.012
       if(magic.visible) {
@@ -545,7 +819,8 @@ export function createHero() {
       }
     }
     material.emissive.setRGB(hurt*.44+cast*.034,cast*.135,cast*.17)
-    cape(t,flow,lunge)
+    expression(t,max(hit,cast),hurt,flow)
+    cape(t,flow,lunge+.58*turn)
   }
   update(0,0)
   return {root,update}

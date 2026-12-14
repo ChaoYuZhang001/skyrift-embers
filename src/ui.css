@@ -93,11 +93,20 @@ input{accent-color:#ffdc8a;width:40%}
 input[type=checkbox]{width:20px;height:20px}
 .choices{margin-top:20px;flex-wrap:wrap;justify-content:flex-start}
 textarea{width:100%;user-select:text;font-size:12px;resize:vertical;margin-top:17px;height:75px}
+.handoff{margin:18px auto 4px;display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:center}
+.handoff small{display:block;color:#ccd5de;margin:4px 0 14px}
+.handoff b,#incomingName{color:var(--gold)}
+#qr{width:184px;max-width:100%;aspect-ratio:1;image-rendering:pixelated}
+#acceptSave{color:var(--ink);background:var(--gold)}
 #large{width:min(100%,55dvh);margin:auto}
 #atlasInfo,#numbers,#stat{padding:12px 0;text-align:center;color:#eddaab}
 #journal h2{color:#ffe6a4;font-size:20px;margin:0}
 #journal ol{padding-left:26px;line-height:2;color:#b6c7ce}
 #journal li.current{color:#ffe5a3}
+#nightEvent{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:18px 0 2px;border-top:1px solid #f2d9a443}
+#nightEvent b{color:#98f9e0}
+#nightEvent small{display:block;margin-top:4px;color:#d4dfea}
+#nightTrack{white-space:nowrap}
 #traits small{display:block;color:#bdd0d9}
 @media(pointer:coarse){#stick{display:grid}}
 @media(max-width:850px),(max-height:570px){

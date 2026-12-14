@@ -10,6 +10,11 @@
 </head>
 <body>
 <canvas id="world" tabindex="0" aria-label="天穹余烬 · 浮光王域"></canvas>
+<script>
+performance.mark('context-request')
+document.getElementById('world').getContext('webgl2',{antialias:true,alpha:false,powerPreference:'high-performance'})
+performance.mark('context-ready')
+</script>
 <div id="veil"></div>
 <div id="intro"><strong>天穹余烬</strong><i></i><span>正在进入晨曦城</span></div>
 <main id="ui" hidden>
@@ -44,15 +49,21 @@
     <header><i id="badge"></i><h1 id="heading"></h1><button id="close" data-i="close" title="返回"></button></header>
     <article id="atlas" hidden><canvas id="large" width="920" height="920"></canvas><div id="atlasInfo"></div></article>
     <article id="talents" hidden><div id="stat"></div><div id="traits"></div></article>
-    <article id="journal" hidden><h2></h2><p></p><ol></ol><div id="numbers"></div></article>
+    <article id="journal" hidden><h2></h2><p></p><ol></ol><div id="numbers"></div><div id="nightEvent"><div><b>归航灯</b><small id="nightStatus"></small></div><button id="nightTrack" data-i="trace">追踪</button></div></article>
     <article id="party" hidden></article>
     <article id="settings" hidden>
       <label>画面品质<select id="quality"><option value="auto">自适应</option><option value="high">精细</option><option value="speed">流畅</option></select></label>
+      <label>天光<select id="period"><option value="auto">昼夜循环</option><option value="dawn">晨光</option><option value="dusk">黄昏</option><option value="night">星夜</option></select></label>
       <label>镜头速度<input type="range" id="sensitivity" min="0.3" max="2" step="0.1"></label>
       <label>音效与配乐<input type="checkbox" id="sounds"></label>
       <div class="choices"><button id="screen" data-i="screen">全屏</button><button id="back" data-i="back">返回主城</button><button id="transfer" data-i="transfer">迁移存档</button></div>
-      <div id="storage" hidden><textarea id="code" spellcheck="false" aria-label="进度码" placeholder="粘贴进度码"></textarea><div class="choices"><button data-i="copy" id="copy">复制进度码</button><button data-i="restore" id="restore">读取进度</button></div></div>
+      <div id="storage" hidden>
+        <div class="handoff"><canvas id="qr" aria-label="接续旅程二维码"></canvas><div><b id="outgoing"></b><small>含本次存档，请私下保管</small><button data-i="copy" id="copyLink">复制接续链接</button></div></div>
+        <textarea id="code" spellcheck="false" aria-label="进度码" placeholder="粘贴进度码"></textarea>
+        <div class="choices"><button data-i="copy" id="copy">复制进度码</button><button data-i="restore" id="restore">读取进度</button></div>
+      </div>
     </article>
+    <article id="incoming" hidden><h2 id="incomingName"></h2><p id="compare"></p><div class="choices"><button data-i="restore" id="acceptSave">接续旅程</button><button data-i="close" id="declineSave">保留本机进度</button></div></article>
   </div>
 </div>
 <script>/*GAME*/</script>

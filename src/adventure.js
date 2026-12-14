@@ -1,4 +1,5 @@
 import * as T from 'three'
+import {createTraveler} from './travelers.js'
 
 const TAU = Math.PI * 2
 const clamp = (v, low, high) => Math.max(low, Math.min(high, v))
@@ -64,53 +65,7 @@ function sculptures() {
     obj.castShadow = obj.receiveShadow = true
     return obj
   }
-  const gold = 0xffbd55, ivory = 0xffedcb, ink = 0x172347, skin = 0xf7ba96
-  function traveler(cloak, courier) {
-    return bake(p => {
-      p('bell', ink, 0, .46, 0, .31, .78, .26)
-      p('bell', cloak, 0, .57, -.02, .395, .82, .32)
-      p('bell', gold, 0, .195, -.02, .394, .052, .322)
-      p('bell', ivory, 0, .54, .1, .20, .87, .21)
-      for (const j of [-1, 1]) {
-        p('ball', ink, j*.103, .087, .045, .089, .088, .131)
-        p('gem', gold, j*.126, .52, .257, .019, .354, .035, -.12, 0, j*.086)
-        p('ball', cloak, j*.204, 1.138, 0, .104, .215, .113, 0, 0, j*.27)
-        p('ball', ivory, j*.236, 1.012, .098, .094, .188, .082, -1.03, .1, -j*.87)
-        p('ball', gold, j*.154, .974, .195, .063, .074, .064)
-        p('ball', skin, j*.091, .98, .235, .079, .049, .052)
-        p('ball', gold, j*.204, 1.271, -.01, .127, .067, .143)
-      }
-      p('ball', cloak, 0, 1.137, 0, .208, .245, .141)
-      p('hex', gold, 0, .948, 0, .2, .078, .157)
-      p('bell', ivory, 0, 1.315, 0, .254, .132, .183)
-      p('hex', skin, 0, 1.4, 0, .078, .195, .077)
-      p('gem', gold, 0, 1.254, .18, .054, .078, .041)
-      p('gem', 0x31efda, 0, 1.26, .2, .03, .046, .028)
-      const hair = courier ? 0x693322 : 0x3a2436
-      p('ball', hair, 0, 1.566, -.052, .173, .194, .154)
-      p('ball', skin, 0, 1.543, .025, .135, .166, .136)
-      p('ball', skin, 0, 1.516, .155, .018, .022, .021)
-      p('ball', 0x903232, 0, 1.472, .15, .025, .005, .006)
-      for (const j of [-1, 1]) {
-        p('ball', hair, j*.117, 1.62, .098, .051, .118, .054, -.18, 0, j*.3)
-        p('ball', hair, j*.072, 1.69, .078, .092, .056, .07, 0, 0, -j*.45)
-        p('ball', ink, j*.052, 1.549, .15, .018, .022, .011)
-        p('ball', ivory, j*.05, 1.554, .161, .005, .005, .003)
-        p('ball', hair, j*.054, 1.579, .149, .029, .006, .006, 0, 0, -j*.12)
-        p('gem', gold, j*.148, 1.452, .044, .024, .064, .023)
-      }
-      if (courier) {
-        p('ball', cloak, 0, 1.725, .023, .213, .079, .213)
-        p('gem', ivory, .173, 1.821, 0, .047, .179, .035, .19, 0, -.52)
-        p('box', 0x9d5024, .238, .84, -.05, .174, .247, .257, 0, 0, .17)
-      } else {
-        p('ball', hair, 0, 1.428, -.164, .16, .352, .114, .25)
-        p('ball', hair, 0, 1.742, -.08, .126, .118, .12)
-        p('ring', gold, 0, 1.675, .003, .18, .176, .21, Math.PI/2 - .2)
-        for (let j = -2; j <= 2; j++) p('gem', gold, j*.053, 1.695, .164 - .015*j*j, .024, .094 - .02*Math.abs(j), .016)
-      }
-    })
-  }
+  const gold = 0xffbd55, ivory = 0xffedcb, ink = 0x172347
   const guardian = bake(p => {
     for (const j of [-1, 1]) {
       p('gem', 0x2b1d54, j*.212, -.08, -.024, .32, .52, .295, .2, 0, -j*.28)
@@ -167,7 +122,7 @@ function sculptures() {
     p('ring', ivory, 0, 0, 0, .409, .409, .56, -.78)
     for (const j of [-1, 1]) p('gem', gold, 0, j*.426, 0, .083, .168, .078)
   })
-  return { traveler, guardian, crown, wing, shrine, shard, unit }
+  return { guardian, crown, wing, shrine, shard, unit }
 }
 
 const amber = 0xffd672, frost = 0x74f8ff, warning = 0xff3557
@@ -303,9 +258,8 @@ export function createAdventure(scene, callbacks = {}, save) {
   let attackDuration = .42, magicPending = false, attackPending = false, dodgeTime = 0
   let dirty = false
   const npcs = [mira, luth].map((point, i) => {
-    const root = new T.Group(), body = art.traveler(i ? 0xc04b2d : 0x006378, Boolean(i))
+    const npc = createTraveler(Boolean(i)), {root} = npc
     root.position.set(point.x, 0, point.z)
-    root.add(body)
     fx.shadow(root, .49)
     if (i) {
       const mark = fx.rune(amber, .105, art.unit.gem)
@@ -315,7 +269,7 @@ export function createAdventure(scene, callbacks = {}, save) {
       root.add(mark)
     }
     scene.add(root)
-    return root
+    return npc
   })
   const altars = shrines.map((p, i) => {
     const root = new T.Group(), stone = art.shrine.clone(), gem = art.shard.clone()
@@ -789,6 +743,9 @@ export function createAdventure(scene, callbacks = {}, save) {
     }
     return focus
   }
+  function act(cut,t,dt,player) {
+    for (const npc of npcs) npc.animate(cut,t,dt,player)
+  }
   function update(dt,t,player,actions={}) {
     const p = player.position
     dt = clamp(dt,0,.1)
@@ -799,11 +756,7 @@ export function createAdventure(scene, callbacks = {}, save) {
       interact(focus)
       guide(p)
     }
-    for (const obj of npcs) {
-      const v = obj.position
-      obj.rotation.y = Math.atan2(p.x-v.x,p.z-v.z)
-      obj.children[0].scale.y = 1+Math.sin(t*2.13+v.x)*.005
-    }
+    act(null,t,dt,player)
     for (const a of altars) {
       a.children[1].position.y = 2+.09*Math.sin(t*2)
       a.children[1].rotation.y = t*1.28
@@ -816,5 +769,5 @@ export function createAdventure(scene, callbacks = {}, save) {
     if (dirty) { dirty = false; write() }
   }
   guide({x:0,z:22})
-  return { update, serialize, state, upgrade }
+  return { update, serialize, state, upgrade, act }
 }

@@ -7,7 +7,7 @@ export function onLand(x,z){
 export function zone(x,z){return x<-69?1:x>69?2:z>69?3:0}
 function makeMap(n,draw,repeat=true){
   let c=document.createElement('canvas'); c.width=c.height=n
-  draw(c.getContext('2d'),n)
+  draw(c.getContext('2d',{willReadFrequently:true}),n)
   let m=new T.CanvasTexture(c)
   if(repeat) m.wrapS=m.wrapT=T.RepeatWrapping
   m.anisotropy=4;m.colorSpace=T.SRGBColorSpace
@@ -25,10 +25,10 @@ export function world(scene,lightweight){
     return tex
   }
   const sky=new T.Mesh(new T.SphereGeometry(460,42,22),new T.ShaderMaterial({
-    uniforms:{skyTime:{value:0},noiseT:{value:noiseMap(128)}},side:T.BackSide,depthWrite:false,
+    uniforms:{skyTime:{value:0},noiseT:{value:noiseMap(128)},skyPhase:{value:new T.Vector2()},sunDir:{value:new T.Vector3()}},side:T.BackSide,depthWrite:false,
     vertexShader:`varying vec3 ray;
       void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader:`uniform float skyTime;uniform sampler2D noiseT;varying vec3 ray;
+    fragmentShader:`uniform float skyTime;uniform sampler2D noiseT;uniform vec2 skyPhase;uniform vec3 sunDir;varying vec3 ray;
       float n(vec2 p){return texture2D(noiseT,p/128.).r;}
       float cloud(vec2 p){
         mat2 m=mat2(1.76,1.02,-1.02,1.76);
@@ -36,7 +36,8 @@ export function world(scene,lightweight){
         return f+.035*n(m*p);
       }
       void main(){
-        vec3 d=normalize(ray),sun=normalize(vec3(.65,.53,-.94));
+        vec3 d=normalize(ray),sun=normalize(sunDir);
+        float dusk=skyPhase.x,night=skyPhase.y;
         float h=max(.0,d.y),b=max(0.,dot(sun,d));
         vec3 col=mix(vec3(.69,.87,1.),vec3(.024,.33,.79),smoothstep(.0,.52,h));
         col=mix(col,vec3(.014,.125,.46),smoothstep(.42,1.,h));
@@ -44,9 +45,23 @@ export function world(scene,lightweight){
         float f=cloud(p),ff=cloud(p+vec2(.09,-.15));
         float cover=smoothstep(.42,.64,f)*smoothstep(.0,.1,h);
         vec3 clouds=mix(vec3(.4,.68,.94),vec3(1.35,1.28,1.16),clamp(.77+(f-ff)*4.0-(f-.5)*1.85,.0,1.));
-        col=mix(col,clouds,cover);
-        col+=vec3(1.,.78,.45)*(.36*pow(b,6.)+1.22*pow(b,44.)+4.0*pow(b,280.)+5.*smoothstep(.9992,.9994,b));
-        if(d.y<.0) col=mix(col,vec3(.17,.52,.73),smoothstep(.0,.45,-d.y)*cloud(p));
+        vec3 twilight=mix(vec3(1.,.36,.145),vec3(.18,.07,.255),smoothstep(.01,.56,h));
+        twilight=mix(twilight,vec3(.026,.016,.12),smoothstep(.51,.97,h));
+        vec3 midnight=mix(vec3(.065,.093,.223),vec3(.002,.004,.039),smoothstep(-.07,.53,h));
+        vec2 sphere=d.xz/(1.+d.y+.01);
+        vec2 cell=sphere*280.;
+        float pin=n(floor(cell)+.5);
+        float star=step(.977,pin)*(1.-smoothstep(.0,.2,length(fract(cell)-.5)));
+        float twinkle=.72+.28*sin(pin*1283.+skyTime*2.5);
+        midnight+=vec3(.61,.84,1.)*star*twinkle*smoothstep(0.,.23,h);
+        col=mix(mix(col,twilight,dusk),midnight,night);
+        clouds=mix(clouds,mix(vec3(.34,.126,.166),vec3(1.6,.66,.23),clamp(.53+(f-ff)*2.8-.85*(f-.48),0.,1.)),dusk);
+        clouds=mix(clouds,vec3(.048,.079,.18)*(.83+(f-ff)*1.25),night);
+        col=mix(col,clouds,cover*(1.-.58*night));
+        vec3 beam=mix(mix(vec3(1.,.78,.45),vec3(1.,.425,.14),dusk),vec3(.16,.26,.5),night);
+        col+=beam*(.36*pow(b,6.)+1.22*pow(b,44.)+4.0*pow(b,280.)+5.*smoothstep(.9992,.9994,b))*(1.-.85*night);
+        col+=vec3(.63,.78,1.)*night*smoothstep(.9987,.9989,b);
+        if(d.y<.0) col=mix(col,mix(vec3(.17,.52,.73),vec3(.05,.064,.13),night),smoothstep(.0,.45,-d.y)*cloud(p));
         gl_FragColor=vec4(col,1.);
         #include <colorspace_fragment>
       }`
@@ -58,7 +73,8 @@ export function world(scene,lightweight){
   Object.assign(light.shadow.camera,{left:-32,right:32,top:32,bottom:-32,near:1,far:165})
   light.shadow.bias=-.00026;light.shadow.normalBias=.032;light.shadow.radius=2
   light.shadow.intensity=.86
-  scene.add(light,light.target,new T.HemisphereLight(0xe6f4ff,0xa6b4ec,1.42))
+  const ambient=new T.HemisphereLight(0xe6f4ff,0xa6b4ec,1.42)
+  scene.add(light,light.target,ambient)
   let fill=new T.DirectionalLight(0xb5e2ff,.65);fill.position.set(-10,10,22);scene.add(fill)
   scene.fog=new T.FogExp2(0xb3ddf2,.0082)
   const batches=new Map(),dummy=new T.Object3D(),rgb=new T.Color(),obs=[]
@@ -209,9 +225,11 @@ export function world(scene,lightweight){
     for(let j=0;j<8;j++) tree(s*(88+rand()*45),(j%2?1:-1)*(12+rand()*11),6+rand()*6,s===1?2:1)
     for(let j=0;j<5;j++)tree(s*(13+rand()*9),90+rand()*45,9+rand()*4,3)
   }
+  const lamps=[]
   // Gold lantern posts define the route at ground level.
   for(let s of [-1,1])for(let j of [-26,-14,11,21,32,45,58]){
     let x=4.73*s
+    lamps.push([x,j])
     for(let [y,r,h,c] of [[.26,.29,.52,0xe6cfb3],[.58,.22,.23,0xb78039],[1.52,.086,1.9,0x3f3c44],[2.48,.25,.17,0xd59a39],[2.9,.21,.7,0xffeb92],[3.29,.29,.13,0xbd7832]]){
       put(rod,x,y,j,r,h,r,c,0,0,0,y===2.9?solid:basic)
     }
@@ -238,7 +256,8 @@ export function world(scene,lightweight){
   }
   meadow.setAttribute('position',new T.Float32BufferAttribute(verts,3))
   meadow.setAttribute('color',new T.Float32BufferAttribute(cols,3))
-  add(meadow,new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide}),0,0,0)
+  const meadowMaterial=new T.MeshBasicMaterial({vertexColors:true,side:T.DoubleSide})
+  add(meadow,meadowMaterial,0,0,0)
   const leaf=new T.CircleGeometry(.5,5)
   for(let i=0;i<550;i++)put(leaf,(rand()-.5)*8.4,.043+rand()*.002,5+rand()*30,.06+rand()*.12,.035+rand()*.055,1,pick([0xef9623,0xeabe40,0xd47417]),-PI/2,0,rand()*TAU,basic,false)
   // Floating crags and distant shrines emerge above the cloud layer.
@@ -284,10 +303,56 @@ export function world(scene,lightweight){
       const w=new T.Mesh(wing,feather);w.scale.x=s;bird.add(w)
     }
   }
-  return {obs,light,update(t,player,camera){
+  const radiance=makeMap(128,c=>{
+    const gradient=c.createRadialGradient(64,64,0,64,64,64)
+    gradient.addColorStop(0,'#ffedacff');gradient.addColorStop(.13,'#ffbe56aa')
+    gradient.addColorStop(.44,'#ff942b44');gradient.addColorStop(1,'#ff872300')
+    c.fillStyle=gradient;c.fillRect(0,0,128,128)
+  },false)
+  const glimmer=new T.SpriteMaterial({map:radiance,transparent:true,depthWrite:false,blending:T.AdditiveBlending})
+  const pool=new T.MeshBasicMaterial({map:radiance,transparent:true,depthWrite:false,blending:T.AdditiveBlending})
+  const plane=new T.PlaneGeometry(12,12)
+  const lampsGroup=new T.Group()
+  for(const [x,z] of lamps){
+    const lamp=new T.Sprite(glimmer),patch=new T.Mesh(plane,pool)
+    lamp.position.set(x,2.9,z);lamp.scale.set(2.7,3.2,1)
+    patch.rotation.x=-PI/2;patch.position.set(x,.078,z)
+    lampsGroup.add(lamp,patch)
+  }
+  scene.add(lampsGroup)
+  const skyU=sky.material.uniforms
+  const palettes=[
+    [0xffe0ae,0xffa24d,0x97baff],[0xe6f4ff,0xffc7be,0x728de2],
+    [0xa6b4ec,0xa782bf,0x505a95],[0xb5e2ff,0xead4ff,0xb4d8ff],
+    [0xb3ddf2,0xf4a57e,0x283765]
+  ].map(row=>row.map(c=>new T.Color(c)))
+  const targets=[light.color,ambient.color,ambient.groundColor,fill.color,scene.fog.color]
+  const smooth=T.MathUtils.smoothstep
+  const direction=new T.Vector3()
+  const dayTime={dawn:.175,dusk:.448,night:.7}
+  const anchor=new T.Vector3()
+  return {obs,light,get night(){return skyU.skyPhase.value.y},update(t,player,camera,period='auto'){
     sky.position.copy(camera.position);sky.material.uniforms.skyTime.value=t
     const x=Math.round(player.x/5)*5,z=Math.round(player.z/5)*5
-    light.position.set(x+53,60,z-24);light.target.position.set(x,0,z)
+    const phase=dayTime[period]??((t/660+.172)%1)
+    const elevation=sin(phase*TAU)
+    const night=1-smooth(elevation,-.34,.18)
+    const dusk=1-smooth(Math.abs(elevation),.33,.79)
+    const lampsOn=Math.min(1,night+dusk*.45)
+    targets.forEach((out,i)=>out.copy(palettes[i][0]).lerp(palettes[i][1],dusk).lerp(palettes[i][2],night))
+    light.intensity=3.15-1.65*night-.24*dusk
+    ambient.intensity=1.42-.65*night-.34*dusk*(1-night)
+    fill.intensity=.65-.22*night
+    direction.set(1.15*cos(phase*TAU),.15+Math.abs(elevation)*.82,-.48)
+    skyU.sunDir.value.copy(direction)
+    skyU.skyPhase.value.set(dusk,night)
+    direction.y=Math.max(.38,direction.y)
+    light.position.copy(direction.normalize().multiplyScalar(83)).add(anchor.set(x,0,z))
+    light.target.position.set(x,0,z)
+    meadowMaterial.color.setRGB(1-.73*night-.2*dusk,1-.77*night-.44*dusk,1-.55*night-.3*dusk)
+    lampsGroup.visible=lampsOn>.01
+    glimmer.opacity=lampsOn*(.85+.043*sin(6*t)+.03*cos(11*t))
+    pool.opacity=lampsOn*.59
     shadow.position.set(player.x,.087,player.z)
     shadowMaterial.opacity=1/(1+player.y*1.7)
     specs.forEach(([a,b,c,f],i)=>{

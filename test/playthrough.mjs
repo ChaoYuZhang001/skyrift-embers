@@ -17,9 +17,16 @@ async function travel(text){
  console.log('arrived',await status())
  await key('f')
 }
+let act=0
 async function advance(){
  await page.locator('#story').waitFor({state:'visible',timeout:8000})
- await key('Escape')
+ act++
+ for(let line=1;line<=3&&await page.locator('#story').isVisible();line++){
+   await page.waitForTimeout(950)
+   await shot('scene-'+act+'-'+line)
+   await key('Enter')
+ }
+ await page.locator('#story').waitFor({state:'hidden'})
 }
 async function fight(n){
  await page.locator('#enemy').waitFor({state:'visible',timeout:8000})

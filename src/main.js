@@ -9,6 +9,10 @@ import {planner} from './route.js'
 import {createSound} from './sound.js'
 import {drawMap,names} from './atlas.js'
 import {get,set,decode,encode,valid} from './save.js'
+import {unpack,paintQR,transferLink} from './transfer.js'
+import {createCinema} from './cinema.js'
+import {createLanterns} from './lanterns.js'
+performance.mark('game-start')
 
 const $=id=>document.getElementById(id)
 const icons={atlas:MapIcon,talents:Orbit,party:Users,journal:BookOpen,audio:Volume2,menu:Settings,settings:Settings,
@@ -19,8 +23,9 @@ for(const el of document.querySelectorAll('[data-i]')){
  el.prepend(createElement(icons[el.dataset.i]))
  if(el.title)el.setAttribute('aria-label',el.title)
 }
-let notice
+let notice,deferred=''
 function toast(msg){
+ if(!$('story').hidden){deferred=msg;return}
  clearTimeout(notice)
  $('toast').textContent=msg
  $('toast').classList.add('shown')
@@ -31,7 +36,7 @@ const clamp=(v,l,h)=>max(l,min(v,h))
 const turn=(a,b,k)=>a+atan2(sin(b-a),cos(b-a))*k
 const canvas=$('world')
 const saved=get(),data=valid(saved)?saved:null
-const options=Object.assign({quality:'auto',sound:true,sensitivity:1},get('skyrift.options'))
+const options=Object.assign({quality:'auto',sound:true,sensitivity:1,period:'auto'},get('skyrift.options'))
 const sound=createSound()
 function audio(){
  sound.setEnabled(options.sound)
@@ -46,7 +51,7 @@ window.addEventListener('pointerdown',()=>sound.unlock(),{capture:true})
 const coarse=matchMedia('(pointer:coarse)').matches
 const gl=canvas.getContext('webgl2',{antialias:true,alpha:false,powerPreference:'high-performance'})
 if(!gl){
- $('intro span').textContent='无法启动 WebGL 2，请检查浏览器的硬件加速设置。'
+ $('intro').querySelector('span').textContent='无法启动 WebGL 2，请检查浏览器的硬件加速设置。'
  throw Error('WebGL 2 unavailable')
 }
 const renderer=new T.WebGLRenderer({canvas,context:gl,antialias:true})
@@ -63,7 +68,13 @@ function resize(){
  renderer.setSize(w,h,false)
 }
 addEventListener('resize',resize);resize()
-const terrain=world(scene,coarse),city=createCity(scene),hero=createHero(),player=hero.root
+performance.mark('renderer-ready')
+const terrain=world(scene,coarse)
+performance.mark('terrain-ready')
+renderer.compile(scene,camera)
+performance.mark('compile-terrain')
+const city=createCity(scene),hero=createHero(),player=hero.root
+performance.mark('city-ready')
 scene.add(player)
 const walls=city.obstacles.concat(terrain.obs,[{x:3,z:8,r:.75},{x:-13,z:12,r:.75}])
 const plan=planner(walls)
@@ -75,7 +86,8 @@ let yaw=data?.yaw??0,pitch=.314,zoom=5.82,shake=0,fall=0,dodge=0,rollAngle=0
 let elapsed=0,panel='',cut=null,loaded=false,freezeSave=false,lastStep=0,autoYaw=null
 const keys=new Set(),pulses=new Set(),held=new Set(),stick={x:0,y:0,id:null}
 let drag=null,speed=0,travel=0,anim={}
-function snapshot(){return {v:1,x:p.x,z:p.z,yaw,face:player.rotation.y,a:game.serialize()}}
+let cinema
+function snapshot(){return {v:1,x:p.x,z:p.z,yaw,face:player.rotation.y,a:game.serialize(),lit:lanterns.lit}}
 function save(){
  if(loaded&&!freezeSave&&!set(snapshot()))toast('浏览器未能保存，请使用进度码')
 }
@@ -95,6 +107,11 @@ function clearKeys(){
 }
 function story(info){
  route=[];lock=false
+ if($('toast').classList.contains('shown')){
+   deferred=$('toast').textContent
+   $('toast').classList.remove('shown')
+ }
+ cinema??=createCinema(scene)
  clearKeys();autoYaw=null;speed=0;fall=dodge=p.y=0
  cut={...info,start:elapsed,focus:elapsed,index:0}
  $('story').hidden=false;$('ui').hidden=true
@@ -105,7 +122,11 @@ function story(info){
 function next(skip=false){
  if(!cut)return
  if(skip||++cut.index>=cut.lines.length){
+   cinema.end()
+   camera.fov=camera.aspect<1?70:63
+   camera.updateProjectionMatrix()
    cut=null;$('story').hidden=true;$('ui').hidden=false;save()
+   if(deferred){toast(deferred);deferred=''}
  }else{
    cut.focus=elapsed
    showText($('dialogue').querySelector('span'),cut.lines[cut.index]);play('click')
@@ -114,8 +135,10 @@ function next(skip=false){
 $('skip').onclick=()=>next(true);$('dialogue').onclick=()=>next()
 $('story').onclick=e=>{if(e.target===$('story'))next()}
 const game=createAdventure(scene,{sound:play,toast,save,respawn,story},data?.a),s=game.state
+const lanterns=createLanterns(scene,data?.lit,toast,play)
 const party=createParty(scene,$('party'),toast)
-const menus={atlas:'浮光王域',talents:'旅者天赋',journal:'旅途记录',party:'同行',settings:'设置'}
+performance.mark('systems-ready')
+const menus={atlas:'浮光王域',talents:'旅者天赋',journal:'旅途记录',party:'同行',settings:'设置',incoming:'接续旅程'}
 function talents(){
  showText($('stat'),'等级 '+s.level+'　·　经验 '+s.xp+' / '+s.nextXp+'　·　天赋点 '+s.points)
  $('traits').replaceChildren()
@@ -135,7 +158,7 @@ function menu(id=''){
  for(let key of Object.keys(menus))$(key).hidden=key!==id
  if(!id){canvas.focus();save();return}
  play('click')
- $('heading').textContent=menus[id];$('badge').replaceChildren(createElement(icons[id]))
+ $('heading').textContent=menus[id];$('badge').replaceChildren(createElement(icons[id]||ArrowLeftRight))
  if(id==='talents')talents()
  if(id==='party')party.open()
  if(id==='atlas'){
@@ -143,11 +166,14 @@ function menu(id=''){
    $('atlasInfo').textContent=s.questTitle+'　·　'+s.objective
  }
  if(id==='journal'){
+   $('nightStatus').textContent=lanterns.lit===3?'三灯重明 · 已获得引路星':('晨曦城 · '+(lanterns.available?'星夜':'入夜后可追踪')+'　'+lanterns.lit+' / 3')
+   $('nightTrack').hidden=!lanterns.available
+   $('nightTrack').lastChild.textContent=lanterns.tracking?'取消追踪':'追踪'
    let el=$('journal')
    el.querySelector('h2').textContent=s.questTitle
    el.querySelector('p').textContent=s.objective
    let ol=el.querySelector('ol');ol.replaceChildren()
-   ;['未响的钟','风的名字','镜中的海','深处的回声','给弥拉的信','余音'].forEach((name,i)=>{
+   chapters.forEach((name,i)=>{
      let li=document.createElement('li')
      li.textContent=i<=s.chapter?name+(i<s.chapter?'　·　已完成':''):'尚未开启'
      if(i===s.chapter)li.className='current';ol.append(li)
@@ -155,33 +181,76 @@ function menu(id=''){
    $('numbers').textContent='记忆碎片 '+s.fragments+' / 6　·　沉钟殿 '+s.runs+' 次　·　逐风送信 '+(s.raceBest?(s.raceBest/1000).toFixed(2)+' 秒':'未完成')
  }
  if(id==='settings'){
+   $('period').value=options.period
    $('storage').hidden=true;$('quality').value=options.quality;$('sensitivity').value=options.sensitivity
  }
 }
 for(const b of document.querySelectorAll('[data-panel]'))b.onclick=()=>menu(b.dataset.panel)
 $('close').onclick=()=>menu()
+$('nightTrack').onclick=()=>{
+ route=[];autoYaw=null;lanterns.toggle();menu()
+ if(lanterns.tracking)requestAnimationFrame(()=>{if(lanterns.tracking&&s.target?.type==='lamp')trace()})
+}
 $('overlay').onclick=e=>{if(e.target===$('overlay'))menu()}
 $('quality').onchange=e=>{options.quality=e.target.value;set(options,'skyrift.options');resize()}
+$('period').onchange=e=>{
+ options.period=e.target.value
+ set(options,'skyrift.options')
+ terrain.update(elapsed,p,camera,options.period)
+}
 $('sensitivity').oninput=e=>{options.sensitivity=Number(e.target.value);set(options,'skyrift.options')}
 $('screen').onclick=async()=>{
  try{if(document.fullscreenElement)await document.exitFullscreen();else await document.documentElement.requestFullscreen()}
  catch{toast('此浏览器暂不支持全屏')}
 }
 $('back').onclick=()=>{respawn();menu();toast('已返回晨曦城')}
-$('transfer').onclick=()=>{$('storage').hidden=!$('storage').hidden;$('code').value=encode(snapshot());$('storage').scrollIntoView({block:'nearest'})}
+const chapters=['未响的钟','风的名字','镜中的海','深处的回声','给弥拉的信','余音']
+const summary=a=>'Lv. '+a.level+' · '+chapters[a.chapter]
+let outgoing='',pending=null
+$('transfer').onclick=()=>{
+ $('storage').hidden=!$('storage').hidden
+ if($('storage').hidden)return
+ const current=snapshot()
+ $('outgoing').textContent=summary(current.a)
+ $('code').value=encode(current)
+ outgoing=transferLink(current)
+ paintQR($('qr'),outgoing)
+ $('storage').scrollIntoView({block:'nearest'})
+}
+$('copyLink').onclick=async()=>{
+ try{await navigator.clipboard.writeText(outgoing);toast('已复制接续链接')}
+ catch{$('code').value=outgoing;$('code').select();toast('接续链接已选中')}
+}
 $('copy').onclick=async()=>{
  $('code').select()
  try{await navigator.clipboard.writeText($('code').value);toast('已复制进度码')}
  catch{toast(document.execCommand('copy')?'已复制进度码':'请手动复制选中内容')}
 }
-$('restore').onclick=()=>{
- const d=decode($('code').value.trim())
+function offer(d){
  if(!d)return toast('进度码无效')
- if(confirm('读取等级 '+d.a.level+' 的进度并覆盖本机存档？')){
-   if(!set(d))return toast('浏览器未能保存')
-   freezeSave=true;location.reload()
- }
+ pending=d
+ $('incomingName').textContent=summary(d.a)
+ $('compare').textContent='将覆盖本机存档　'+summary(s)
+ menu('incoming')
 }
+$('restore').onclick=()=>{
+ const text=$('code').value.trim()
+ offer(decode(text)||unpack(text.split('#journey=').pop()))
+}
+$('acceptSave').onclick=()=>{
+ if(!pending||!set(pending))return toast('浏览器未能保存')
+ freezeSave=true;location.reload()
+}
+$('declineSave').onclick=()=>menu()
+function readLink(){
+ if(!location.hash.startsWith('#journey='))return
+ const transfer=unpack(location.hash.slice(9))
+ history.replaceState(null,'',location.pathname+location.search)
+ if(cut)next(true)
+ if(panel==='incoming')menu()
+ offer(transfer)
+}
+addEventListener('hashchange',readLink)
 function trace(){
  if(!s.target)return
  if(s.enemy){
@@ -323,6 +392,9 @@ function simulate(dt){
  }
  if(fall){fall+=dt/.81;if(fall>=1){fall=0;play('land')}}
  p.y=6.3*fall*(1-fall)
+ if(actions.interact&&lanterns.interact(elapsed)){
+   actions.interact=false;route=[];autoYaw=null;save()
+ }
  game.update(dt,elapsed,player,actions)
  anim={speed,attack:s.attack,skill:s.skill,hurt:s.hurt,jump:fall,dodge}
 }
@@ -330,15 +402,7 @@ const pivot=new T.Vector3(),pos=new T.Vector3(),look=new T.Vector3(),aim=new T.V
 function cameraFrame(dt){
  shake*=Math.exp(-dt*9)
  if(cut){
-   const a=atan2(p.x-cut.x,p.z-cut.z),d=elapsed-cut.focus
-   const side=cut.index%3,b=a+(1.04+sin(d*.33)*.18)*(side===1?-1:1)
-   const dist=(side===2?8:4.3)-min(1,d*.17)
-   look.set(cut.x,1.25,cut.z)
-   pos.set(cut.x+sin(b)*dist,side===2?3.9:1.66+cos(d*.4)*.2,cut.z+cos(b)*dist)
-   if(side===1&&hypot(p.x-cut.x,p.z-cut.z)<4){
-     look.set(p.x,1.22,p.z)
-     pos.set(p.x-sin(b)*dist*.78,1.47,p.z-cos(b)*dist*.78)
-   }
+   cinema.frame(cut,elapsed,player,camera,pos,look)
  }else{
    const lift=s.enemy?.19:0,ang=pitch+lift
    pivot.set(p.x,1.13+p.y*.52,p.z)
@@ -379,7 +443,7 @@ function hud(){
  if(target){
    let d=hypot(p.x-target.x,p.z-target.z),meters=Math.round(d)+' m'
    showText($('distance'),meters)
-   aim.set(target.x,target.type==='shrine'?3.25:s.enemy?.boss?5.5:2.42,target.z).project(camera)
+   aim.set(target.x,target.type==='lamp'?5.12:target.type==='shrine'?3.25:s.enemy?.boss?5.5:2.42,target.z).project(camera)
    if(aim.z<1&&aim.z>-1&&Math.abs(aim.x)<.95&&Math.abs(aim.y)<.7&&d>3.4){
      marker.hidden=false;marker.style.left=(aim.x+1)*50+'%';marker.style.top=(1-aim.y)*50+'%'
      showText(marker.lastChild,meters)
@@ -394,19 +458,23 @@ function frame(now){
  if(!panel){
    elapsed+=dt
    if(!cut)simulate(dt)
+   else game.act(cut,elapsed,dt,player)
    hero.update(elapsed,dt,cut?{}:anim)
    city.update(elapsed,dt)
    cameraFrame(dt)
-   terrain.update(elapsed,p,camera)
+   terrain.update(elapsed,p,camera,options.period)
+   lanterns.update(elapsed,terrain.night,p,s,!!cut)
    if(!cut&&now-lastHud>48){hud();lastHud=now}
    sound.update(dt,zone(p.x,p.z),!!s.enemy)
    if(elapsed-lastSave>4){save();lastSave=elapsed}
  }
  party.update(dt,elapsed,player,anim)
+ if(!loaded)performance.mark('first-submit')
  renderer.render(scene,camera)
  if(!loaded){
    loaded=true;$('intro').hidden=true;$('ui').hidden=false;hud()
    performance.mark('world-rendered')
+   readLink()
    requestAnimationFrame(()=>performance.mark('world-interactive'))
  }
  if(options.quality==='auto'&&!document.hidden&&!panel&&delta<.5){
